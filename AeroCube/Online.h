@@ -251,7 +251,7 @@ void serviceWorker() {
     pending = IDLE;
   } else if (WiFi.status() == WL_CONNECTED && timeReady()) {
     if (viewing(RADAR) && (!nextRadar || due(nextRadar))) {
-      nextRadar = now + 5000;
+      nextRadar = now + 8000;
       launch(TRAFFIC);
     } else if (viewing(CLOCK_APP) && (!nextWeather || due(nextWeather))) {
       launch(METAR);

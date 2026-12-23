@@ -260,7 +260,7 @@ async function poll(){
   if(!device||Date.now()>=nextStatus||updating){
    await refreshStatus();nextStatus=Date.now()+1400;
   }
-  if(!updating&&!changing){
+  if(!updating&&!changing&&(!device||!device.busy)){
    const app=selected,sample=app===1&&$('sample').checked;
    const r=await fetch(`/screen?app=${app}&sample=${sample?1:0}`,{cache:'no-store'});
    if(!r.ok)throw Error(await r.text());
@@ -303,7 +303,7 @@ $('settings').onsubmit=async e=>{
 };
 for(const id of ['check','install','reset'])$(id).onclick=async()=>{
  if(id!=='check'&&!confirm(id==='install'?'Overwrite the other firmware slot, install the latest firmware and reboot?':'Forget Wi-Fi and restart in setup mode?'))return;
- try{const d=await api('/'+id,{});put('update',d.message);if(id==='install')updating=true}
+ try{const d=await api('/'+id,{});if(device&&id!=='reset')device.busy=true;put('update',d.message);if(id==='install')updating=true}
  catch(e){put('update',e.message)}
 };
 poll();
@@ -453,7 +453,7 @@ async function refresh(){
   const d=await api('/api/diagnostics');
   showPad(d);
   put('unit',`v${d.version} · ${d.mode} · ${d.ip}`);
-  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Screen buffer',d.depth?'16-bit, two bands':'none'],['Free heap',bytes(d.heap)],
+  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Screen buffer',d.depth?'16-bit, four bands':'none'],['Free heap',bytes(d.heap)],
    ['Largest block',bytes(d.largest)],['PSRAM free / total',`${bytes(d.freePsram)} / ${bytes(d.psram)}`],
    ['Reset',d.reset],['Uptime',`${d.uptime} s`],['Startup',d.boot],['Early faults',d.crashes],['Display',d.display],
    ['Touch',d.pin===undefined?'Unavailable':d.sensitivity===undefined?`GPIO ${d.pin} · ${d.touch} / baseline ${d.baseline}`:'Live readings above']]);

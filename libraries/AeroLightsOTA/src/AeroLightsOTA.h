@@ -11,7 +11,7 @@
 #include <time.h>
 
 // Single source of truth for both sketches and the release workflow.
-#define FW_VERSION "2.5.3"
+#define FW_VERSION "2.5.4"
 #define AERO_OWNER "omarszn"
 #define AERO_PROJECT "AeroLights-Cube"
 #define GITHUB_REPO AERO_OWNER "/" AERO_PROJECT
@@ -114,45 +114,89 @@ struct Request {
 };
 
 // On an equal or older version leave url empty, even if an asset is present.
-inline String lookup(Release &out, bool includeNotes = false) {
-  out = Release{};
-  JsonDocument filter, doc;
-  filter["tag_name"] = true;
-  if (includeNotes) filter["body"] = true;
+// Parse each asset separately so nested uploader objects never pile up in RAM.
+inline String lookupOnce(Release &out, bool includeNotes) {
+  Request req;
+  String error = req.get(API,true);
+  if (error.length()) return error;
+  Body body(req.http.getStream());
+  JsonDocument assetFilter, doc;
   for (const char *key : {"name","browser_download_url","size","digest"})
-    filter["assets"][0][key] = true;
-  // A truncated or low-memory read is usually transient: try once more.
-  DeserializationError parsed = DeserializationError::InvalidInput;
-  for (int attempt = 0; attempt < 2 && parsed; ++attempt) {
-    Request req;
-    String error = req.get(API,true);
-    if (error.length()) return error;
-    doc.clear();
-    Body body(req.http.getStream());
-    parsed = deserializeJson(doc,body,DeserializationOption::Filter(filter));
+    assetFilter[key] = true;
+  String tag;
+  bool seenAssets = false;
+  int depth = 0, c;
+  while ((c = body.read()) >= 0) {
+    if (isspace(c)) continue;
+    if (c == '{' && depth == 0) { depth = 1; continue; }
+    if (c == '}' && depth == 1) break;
+    if (c == ',') continue;
+    if (c != '"') return "Invalid release metadata (UnexpectedToken)";
+    String key;
+    while ((c = body.read()) >= 0 && c != '"') {
+      if (c == '\\' && (c = body.read()) < 0) return "Invalid release metadata (IncompleteInput)";
+      if (key.length() < 24) key += char(c);
+    }
+    while ((c = body.read()) >= 0 && isspace(c)) {}
+    if (c != ':') return "Invalid release metadata (UnexpectedToken)";
+    while ((c = body.peek()) >= 0 && isspace(c)) body.read();
+    if (key == "assets" && body.peek() == '[') {
+      seenAssets = true;
+      body.read();
+      while ((c = body.peek()) >= 0) {
+        if (isspace(c) || c == ',') { body.read(); continue; }
+        if (c == ']') { body.read(); break; }
+        doc.clear();
+        auto err = deserializeJson(doc,body,DeserializationOption::Filter(assetFilter));
+        if (err) return String("Invalid release metadata (") + err.c_str() + ")";
+        if (doc["name"] != ASSET) continue;
+        out.url = doc["browser_download_url"] | "";
+        out.bytes = doc["size"] | 0U;
+        out.digest = doc["digest"] | "";
+      }
+    } else if (key == "tag_name" || (includeNotes && key == "body")) {
+      doc.clear();
+      auto err = deserializeJson(doc,body);
+      if (err) return String("Invalid release metadata (") + err.c_str() + ")";
+      if (key == "tag_name") tag = doc.as<String>();
+      else out.notes = doc.as<String>();
+    } else {
+      // Skip any other top-level value without allocating for it.
+      int nested = 0;
+      bool inString = false;
+      while ((c = body.peek()) >= 0) {
+        if (!inString && nested == 0 && (c == ',' || c == '}')) break;
+        body.read();
+        if (inString) {
+          if (c == '\\') body.read();
+          else if (c == '"') inString = false;
+        } else if (c == '"') inString = true;
+        else if (c == '{' || c == '[') ++nested;
+        else if (c == '}' || c == ']') --nested;
+      }
+    }
+    if (tag.length() && seenAssets && (!includeNotes || out.notes.length())) break;
   }
-  if (parsed) return String("Invalid release metadata (") + parsed.c_str() + ")";
-  String tag = doc["tag_name"] | "";
   unsigned long parts[3];
   if (!versionParts(tag,parts)) return "Expected a vX.Y.Z release";
-  if (includeNotes) out.notes = doc["body"] | "";
   out.tag = tag;
-  if (!newer(tag)) return "";
-  for (JsonObjectConst asset : doc["assets"].as<JsonArrayConst>()) {
-    if (asset["name"] != ASSET) continue;
-    String url = asset["browser_download_url"] | "";
-    if (url != expectedUrl(tag)) return "Wrong repository or release asset URL";
-    size_t size = asset["size"] | 0U;
-    const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
-    if (!size || !slot || size > slot->size) return "Invalid OTA image size";
-    String digest = asset["digest"] | "";
-    if (!digest.startsWith("sha256:") || digest.length() != 71) return "Missing GitHub SHA-256";
-    out.bytes = size;
-    out.digest = digest;
-    out.url = url;
-    return "";
+  if (!newer(tag)) { out.url = out.digest = ""; out.bytes = 0; return ""; }
+  if (!out.url.length()) return String("Release missing ") + ASSET;
+  if (out.url != expectedUrl(tag)) return "Wrong repository or release asset URL";
+  const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
+  if (!out.bytes || !slot || out.bytes > slot->size) return "Invalid OTA image size";
+  if (!out.digest.startsWith("sha256:") || out.digest.length() != 71) return "Missing GitHub SHA-256";
+  return "";
+}
+
+inline String lookup(Release &out, bool includeNotes = false) {
+  String error;
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    out = Release{};
+    error = lookupOnce(out,includeNotes);
+    if (!error.startsWith("Invalid release metadata")) return error;
   }
-  return String("Release missing ") + ASSET;
+  return error;
 }
 
 // Call progress(percent, bytes/sec). Both devices keep their own UI and
