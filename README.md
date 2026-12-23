@@ -48,7 +48,7 @@ current can cause overheating, fire or hardware damage.
    LAN can use the dashboard without signing in. Keep the startup key for
    firmware updates, recovery and Wi-Fi reset (`admin`).
    Preview any app on the dashboard and select **Show on cube** to switch.
-   Hold the top for 0.8 seconds to cycle ND → ADS-B radar → flight-deck clock.
+   Hold the top for 0.8 seconds to cycle ND → ADS-B radar → aviator clock.
    Adjust brightness on the dashboard and use **Test touch** to monitor the
    sensor or change sensitivity. The last manual app is the startup default. A new simulator
    stream can switch the clock to ND. Only automatic ND entry returns to the

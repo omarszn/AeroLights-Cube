@@ -69,6 +69,7 @@ struct Scope {
 struct Weather {
   float temp, humidity, pressure;
   int wind, direction;
+  int oktas = -1;
 } weather{};
 
 Preferences prefs;
@@ -86,6 +87,13 @@ float baseline;
 TouchInput button;
 struct PadSample { uint32_t value, at; };
 QueueHandle_t padSamples = nullptr;
+// The render task and web previews share one sprite. Whoever holds the lock
+// owns the sprite and the SPI bus for a complete frame.
+SemaphoreHandle_t frameLock = nullptr;
+struct FrameGuard {
+  FrameGuard() { if (frameLock) xSemaphoreTake(frameLock,portMAX_DELAY); }
+  ~FrameGuard() { if (frameLock) xSemaphoreGive(frameLock); }
+};
 #include "RadarMap.h"
 
 uint8_t previewApp;
@@ -255,6 +263,30 @@ void receiveFlight() {
 #include "Online.h"
 #include "Dashboard.h"
 
+bool displayPaused() {
+  return !displayReady || setupMode || ideBusy || webBusy || rebooting || installing() ||
+         millis()-onlineAt < 6500;
+}
+// Fixed frame cadence above the loop's priority, so web requests, touch,
+// UDP and HTTPS results never delay an animation frame.
+void renderTask(void *) {
+  TickType_t wake = xTaskGetTickCount();
+  for (;;) {
+    const uint32_t period = activeApp==RADAR ? 40 : activeApp==ND ? 50 : 100;
+    vTaskDelayUntil(&wake,pdMS_TO_TICKS(period));
+    if (displayPaused()) continue;
+    FrameGuard guard;
+    if (!displayPaused()) drawApp();
+  }
+}
+void startRenderer() {
+  frameLock = xSemaphoreCreateMutex();
+  if (!frameLock || xTaskCreatePinnedToCore(renderTask,"AeroRender",6144,nullptr,2,nullptr,1) != pdPASS) {
+    if (frameLock) vSemaphoreDelete(frameLock);
+    frameLock = nullptr;
+  }
+}
+
 void startPortal() {
   setupMode = true;
   WiFi.setAutoReconnect(false);
@@ -361,8 +393,11 @@ void setup() {
   else startPortal();
   initDisplay();
   initTouch();
-  if (!setupMode) startWorker();
   onlineAt = millis();
+  if (!setupMode) {
+    startWorker();
+    if (displayReady) startRenderer();
+  }
 }
 
 void loop() {
@@ -391,9 +426,10 @@ void loop() {
     }
   }
   receiveFlight();
-  if (!displayReady || millis() - onlineAt < 6500) return;
+  if (frameLock || displayPaused()) return;
+  // Fallback if the render task could not be created.
   static uint32_t painted;
-  if (dirty || millis() - painted >= (activeApp == ND ? 50U : activeApp == RADAR ? 75U : 250U)) {
+  if (dirty || millis() - painted >= 100U) {
     painted = millis();
     drawApp();
     dirty = false;

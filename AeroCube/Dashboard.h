@@ -187,15 +187,27 @@ void sendPreview() {
   previewApp=uint8_t(app);
   previewAt=millis();
   bool sample=previewApp==ND && !live() && server.arg("sample")=="1";
-  // Reuse the frame just shown on the panel instead of rendering it twice.
-  // Anything else is repainted: the same buffer holds the private startup
-  // key before the first app frame. No second 57.6 KB allocation.
-  if (sample || previewApp != activeApp || shownApp != activeApp) paintScreen(previewApp,sample);
   server.sendHeader("Cache-Control","no-store");
   server.sendHeader("X-Sample",sample?"1":"0");
   server.setContentLength(240*240);
   server.send(200,"application/octet-stream","");
-  server.sendContent(static_cast<const char *>(frame.getPointer()),240*240);
+  // Copy short strips under the frame lock and send them unlocked, so a slow
+  // browser never holds up the panel. Each strip comes from a finished frame.
+  // Anything but a finished frame of this app is repainted: the same buffer
+  // holds the private startup key before the first app frame.
+  static uint8_t strip[4800];
+  for (size_t at=0; at<240*240; at+=sizeof(strip)) {
+    {
+      FrameGuard guard;
+      if (sample || shownApp != previewApp) {
+        paintScreen(previewApp,sample);
+        if (!sample) shownApp = previewApp;
+      }
+      memcpy(strip,static_cast<const uint8_t *>(frame.getPointer())+at,sizeof(strip));
+    }
+    if (!server.client().connected()) return;
+    server.sendContent(reinterpret_cast<const char *>(strip),sizeof(strip));
+  }
 }
 
 // Custom basemaps arrive in small strips to keep heap use bounded during TLS.

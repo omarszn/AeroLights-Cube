@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.2.0
+# AeroCube dashboard and recovery · v2.3.0
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -36,10 +36,12 @@ erase the device key or change the lights. The lights have their own IP and
   **Make startup app** pins an automatically selected app. A sample flight
   is available when MSFS is offline; it is explicitly labeled and never
   appears on the physical screen or the lights.
-- The flight-deck clock shows large UTC time with a seconds scale, local
-  time, date, the weather station and a weather panel with wind, QNH,
-  temperature and humidity. All screens keep text 12 pixels from each edge
-  so the cube's bezel does not cover it.
+- The aviator clock is a square pilot's-watch dial. Hands show local time.
+  The square bezel is a 24-hour scale with an orange GMT pointer for UTC.
+  Subdials show sky cover in oktas, wind (cyan arrow = direction the wind
+  comes from, knots in the center) and temperature with humidity. QNH, the
+  Zulu time, digital local time with seconds and the date are in the
+  center. All text stays 12 pixels from each edge so the bezel cannot hide it.
 - **Hold the top for 0.8 seconds** to switch once: clock → navigation →
   radar → clock. A cyan bar fills along the bottom while you hold. Lift
   your finger before the next gesture. Use the dashboard slider for brightness.
@@ -70,8 +72,11 @@ erase the device key or change the lights. The lights have their own IP and
 
 The north-up map is centered on the saved coordinates, not a GPS fix. **+**
 zooms in and **−** zooms out. Zoom changes the saved range and traffic query
-immediately, even from a preview. The outer circle is the selected radius.
-Targets come from adsb.fi; the animated sweep is visual, not a sensor. Up to
+immediately, even from a preview. The map fills the screen and half its
+width equals the selected radius; the dashed ring is half that. The corners
+lie beyond the queried range and are dimmed. Targets come from adsb.fi.
+The sweep is purely visual: it turns once every four seconds on its own
+timer, independent of traffic, Wi-Fi or the dashboard. Up to
 48 aircraft are plotted with collision-aware labels for up to four aircraft.
 Blips disappear after 20 seconds without fresh data.
 
