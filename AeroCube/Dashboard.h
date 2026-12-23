@@ -1,4 +1,6 @@
 #pragma once
+#include "DashboardAccess.h"
+#include "MapTiles.h"
 #include "Pages.h"
 #include "ImageHeader.h"
 
@@ -31,16 +33,17 @@ bool adminLogin() {
   return (!setupMode || localPortalClient()) &&
          server.authenticate("admin",setupMode ? portalKey().c_str() : deviceKey.c_str());
 }
-bool authorized(bool maintenance=false) {
+bool authorized() {
   if (setupMode && !localPortalClient()) {
     reject("Join the device hotspot first",403);
     return false;
   }
-  if ((!setupMode || maintenance) && !adminLogin()) {
+  const bool post = server.method() == HTTP_POST;
+  if (requiresDeviceKey(server.uri().c_str(),post,setupMode) && !adminLogin()) {
     server.requestAuthentication(BASIC_AUTH,"AeroCube - admin / device or hotspot key");
     return false;
   }
-  if (server.method() == HTTP_POST && server.header("X-AeroCube") != "1") {
+  if (post && server.header("X-AeroCube") != "1") {
     reject("Use the AeroCube dashboard",403);
     return false;
   }
@@ -144,6 +147,10 @@ void sendStatus() {
   d["lat"] = cfg.lat;
   d["lon"] = cfg.lon;
   d["radius"] = cfg.radius;
+  d["navRange"] = cfg.navRange;
+  d["map"] = mapPixels != nullptr;
+  d["generation"] = mapGeneration;
+  d["targets"] = radarTime && millis()-radarTime<20000 ? radar.count : -1;
   d["tz"] = cfg.tz;
   d["icao"] = cfg.icao;
   d["lights"] = cfg.lights;
@@ -172,11 +179,61 @@ bool editable() {
   if (installing() || webBusy || ideBusy) { reject("Firmware installation in progress",409); return false; }
   return true;
 }
+void sendPreview() {
+  if (!editable()) return;
+  double app;
+  if (!numberArg("app",1,3,app,true)) return reject("Invalid preview");
+  if (!displayReady) return reject("Display buffer unavailable",503);
+  previewApp=uint8_t(app);
+  previewAt=millis();
+  bool sample=previewApp==ND && !live() && server.arg("sample")=="1";
+  // Always repaint before transmission: the same buffer holds the private
+  // startup key before the first app frame. No second 57.6 KB allocation.
+  paintScreen(previewApp,sample);
+  server.sendHeader("Cache-Control","no-store");
+  server.sendHeader("X-Sample",sample?"1":"0");
+  server.setContentLength(240*240);
+  server.send(200,"application/octet-stream","");
+  server.sendContent(static_cast<const char *>(frame.getPointer()),240*240);
+}
+
+// Custom basemaps arrive in small strips to keep heap use bounded during TLS.
+// Never show a partial tile or a result for the previous center/radius.
+void receiveMap() {
+  if (!editable()) return;
+  double offset;
+  if (mapPixels || server.arg("generation")!=String(mapGeneration))
+    return reject("Map already loaded or range changed",409);
+  if (!numberArg("offset",0,Atlas::bytes-1000,offset,true)) return reject("Bad map offset");
+  String hex=server.arg("pixels");
+  if (hex.length()!=2000 || (offset!=0 && offset!=mapReceived)) return reject("Bad map strip",409);
+  if (!customMap) customMap=static_cast<uint8_t *>(malloc(Atlas::bytes));
+  if (!customMap) return reject("Not enough RAM for custom map",503);
+  auto nibble=[](char c){ return c>='0' && c<='9'?c-'0':c>='a' && c<='f'?c-'a'+10:-1; };
+  for (int i=0;i<1000;i++) {
+    int a=nibble(hex[2*i]),b=nibble(hex[2*i+1]);
+    if (a<0 || b<0) return reject("Bad map data");
+    customMap[int(offset)+i]=uint8_t((a<<4)|b);
+  }
+  mapReceived=size_t(offset)+1000;
+  if (mapReceived==Atlas::bytes) {
+    mapPixels=customMap;
+    dirty=true;
+  }
+  reply();
+}
 void saveControls() {
   if (!editable()) return;
   double value;
   if (numberArg("app",1,3,value,true)) chooseApp(value);
-  else if (numberArg("brightness",1,100,value,true)) {
+  else if (server.arg("zoom")=="in" || server.arg("zoom")=="out") {
+    setRange(zoomRange(server.arg("zoom")=="in"));
+  } else if (server.arg("navZoom")=="in" || server.arg("navZoom")=="out") {
+    setNavRange(NavScale::step(cfg.navRange,server.arg("navZoom")=="in"));
+  } else if (numberArg("sensitivity",0,2,value,true)) {
+    cfg.sensitivity = uint8_t(value);
+    prefs.putUChar("sensitivity",cfg.sensitivity);
+  } else if (numberArg("brightness",1,100,value,true)) {
     cfg.brightness = value;
     setBacklight(cfg.brightness);
     prefs.putUChar("brightness",cfg.brightness);
@@ -198,15 +255,13 @@ void saveSettings() {
   for (unsigned i=0; i<host.length(); ++i)
     if (!isalnum((unsigned char)host[i]) && host[i]!='.' && host[i]!='-') return reject("Enter hostname or IPv4 only");
   bool moved = cfg.lat != float(lat) || cfg.lon != float(lon);
-  if (moved || cfg.radius != radius) {
-    radarTime = nextRadar = 0;
-    radarStatus = "Idle";
-  }
+  bool newMap = moved || cfg.radius != radius;
   if (moved || icao != cfg.icao) {
     weatherTime = nextWeather = 0;
     weatherStatus = "Idle";
   }
   cfg.lat = lat; cfg.lon = lon; cfg.radius = radius; cfg.tz = tz;
+  if (newMap) resetRadar();
   cfg.timeout = timeout; cfg.autoSwitch = automatic;
   icao.toCharArray(cfg.icao,sizeof(cfg.icao));
   host.toCharArray(cfg.lights,sizeof(cfg.lights));
@@ -281,7 +336,7 @@ void uploadChunk() {
   }
 }
 void finishUpload() {
-  if (!authorized(true)) return;
+  if (!authorized()) return;
   if (!webBusy) return reject(uploadError.length() ? uploadError : String("No firmware uploaded"));
   HTTPUpload &u = server.upload();
   if (uploadError.length() || u.status != UPLOAD_FILE_END || u.totalSize != expectedBytes) {
@@ -310,10 +365,24 @@ const char *resetName() {
   }
 }
 void sendDiagnostics() {
-  if (!authorized(true)) return;
+  if (!authorized()) return;
+  JsonDocument d;
+  if (touchReady) {
+    d["pin"] = TOUCH_PIN;
+    d["baseline"] = int(button.idle);
+    d["touch"] = setupMode ? touchRead(TOUCH_PIN) : button.raw;
+    if (!setupMode) {
+      d["threshold"] = int(button.idle-button.drop(cfg.sensitivity));
+      d["sensitivity"] = cfg.sensitivity;
+      d["low"] = button.recentLow;
+      d["pressed"] = button.pressed;
+      d["taps"] = button.taps;
+      d["holds"] = button.holds;
+    }
+  }
+  if (server.hasArg("pad")) return jsonReply(d);
   const auto *running = esp_ota_get_running_partition();
   const auto *slot = uploadSlot();
-  JsonDocument d;
   d["version"] = FW_VERSION;
   d["mode"] = recoveryMode ? RECOVERY_AP : setupMode ? AP_NAME : "Local network";
   d["ip"] = (setupMode ? WiFi.softAPIP() : WiFi.localIP()).toString();
@@ -335,11 +404,6 @@ void sendDiagnostics() {
   d["crashes"] = bootRecord.crashes;
   d["display"] = recoveryMode ? "Skipped" : displayReady ? "Framebuffer allocated" : "Allocation failed";
   d["boot"] = recoveryMode ? "Recovery" : bootRecord.unproven ? "Observing startup" : "Stable";
-  if (touchReady) {
-    d["pin"] = TOUCH_PIN;
-    d["baseline"] = int(baseline);
-    d["touch"] = touchRead(TOUCH_PIN);
-  }
   JsonArray partitions = d["partitions"].to<JsonArray>();
   for (auto it = esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
        it; it = esp_partition_next(it)) {
@@ -352,15 +416,15 @@ void sendDiagnostics() {
   jsonReply(d);
 }
 bool maintenanceAllowed() {
-  if (!authorized(true)) return false;
+  if (!authorized()) return false;
   if (!updateBusy() && !rebooting) return true;
   reject("Updater busy",409);
   return false;
 }
 void maintenanceRoutes() {
-  server.on("/update",HTTP_GET,[](){ if (authorized(true)) page(UPLOAD_PAGE); });
+  server.on("/update",HTTP_GET,[](){ if (authorized()) page(UPLOAD_PAGE); });
   server.on("/update",HTTP_POST,finishUpload,uploadChunk);
-  server.on("/diagnostics",HTTP_GET,[](){ if (authorized(true)) page(DIAGNOSTICS_PAGE); });
+  server.on("/diagnostics",HTTP_GET,[](){ if (authorized()) page(DIAGNOSTICS_PAGE); });
   server.on("/api/diagnostics",HTTP_GET,sendDiagnostics);
   // Reading the full inactive image is expensive. Do it only on explicit request.
   server.on("/fallback",HTTP_GET,[](){
@@ -392,6 +456,13 @@ void dashboardRoutes() {
   maintenanceRoutes();
   server.on("/",HTTP_GET,[](){ if (authorized()) page(DASHBOARD_PAGE); });
   server.on("/status",HTTP_GET,sendStatus);
+  server.on("/screen",HTTP_GET,sendPreview);
+  server.on("/map.js",HTTP_GET,[](){
+    if (!authorized()) return;
+    server.sendHeader("Cache-Control","no-cache");
+    server.send_P(200,"text/javascript",MAP_SCRIPT);
+  });
+  server.on("/map",HTTP_POST,receiveMap);
   server.on("/control",HTTP_POST,saveControls);
   server.on("/settings",HTTP_POST,saveSettings);
   server.on("/reset",HTTP_POST,[](){

@@ -44,18 +44,32 @@ current can cause overheating, fire or hardware damage.
 2. Leave the top untouched during startup. Join `AeroCube-Setup` with the
    displayed key and open [192.168.4.1](http://192.168.4.1/). Select the same
    home LAN as the PC. The portal returns after a failed 15-second join.
-3. Visit [aerocube.local](http://aerocube.local/) as `admin` with the startup
-   key. Tap to cycle ND → ADS-B radar → clock. Hold 0.8 seconds to step
-   brightness. The last manual app is the startup default. A new simulator
+3. Visit [aerocube.local](http://aerocube.local/). From v2.0.2 anyone on the
+   LAN can use the dashboard without signing in. Keep the startup key for
+   firmware updates, recovery and Wi-Fi reset (`admin`).
+   Preview any app on the dashboard and select **Show on cube** to switch.
+   Hold the top for 0.8 seconds to cycle ND → ADS-B radar → analog clock.
+   Adjust brightness on the dashboard and use **Test touch** to monitor the
+   sensor or change sensitivity. The last manual app is the startup default. A new simulator
    stream can switch the clock to ND. Only automatic ND entry returns to the
    clock after packet loss (default 30 seconds; set 0 to disable return).
 4. Set radar coordinates/radius, UTC offset, and ICAO station in the cube's
    own dashboard. Defaults: 25.4052, 55.5136, 40 NM, UTC+4 and OMSJ.
    [adsb.fi](https://opendata.adsb.fi/) refreshes every five seconds while
-   the radar is visible. Weather is from [AviationWeather](https://aviationweather.gov/)
+   the radar is visible or previewed. Tap once to zoom radar (1–250 NM)
+   or ND (5–320 NM), wrapping to the widest view. Each has its own saved
+   range and dashboard **+ / −** controls. Weather is from [AviationWeather](https://aviationweather.gov/)
    or, with a blank ICAO, [Open-Meteo](https://open-meteo.com/) at the radar
    center. The clock and radar don't need the PC. Internet time is required
    for HTTPS services.
+
+The radar includes nine offline basemaps at the default center. Other
+locations and custom scales use an online browser to render a map into
+the cube's RAM when you preview radar. Map data: [OpenFreeMap](https://openfreemap.org/),
+© [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+(ODbL). The checked-in `RadarAtlas.h` needs no build-time downloads. To
+regenerate the atlas, use `npm install --prefix build/tools --no-save @napi-rs/canvas@1.2.1`
+then `node tools/build_maps.mjs` with Node 22+.
 
 See the [AeroCube dashboard and recovery manual](AEROCUBE_DASHBOARD_MANUAL.md).
 From v2.0.1, [Manual update](http://aerocube.local/update) and
@@ -125,12 +139,15 @@ arduino-cli core install esp32:esp32@3.3.12 --additional-urls $index
 arduino-cli lib install "ArduinoJson@7.4.2" "TFT_eSPI@2.5.43"
 arduino-cli compile --libraries .\libraries --fqbn "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc" --output-dir build\lights AircraftLights
 arduino-cli compile --libraries .\libraries --fqbn "esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB" --output-dir build\cube AeroCube
-py tools\check_release.py --package-from build --binaries build\release
+py tools\check_release.py --package-from build
 ```
 
-After both builds pass, `build\release` contains only the two board-specific
-application images. The packager verifies the embedded GitHub API, version,
-application header and target chip before copying either file. CI also runs
+All finished local builds share **`build\release`**. The current images are
+`AeroCube-ESP32.bin` and `AircraftLights-ESP32S3.bin`. Older images get a
+version suffix in the same folder. The `build\cube` and `build\lights`
+directories are reusable compiler outputs, not separate releases.
+The packager verifies the embedded GitHub API, version, application header,
+target chip and the cube's 2,228,224-byte factory OTA limit. CI also runs
 `node tools/test_cube_pages.mjs` and compiles and runs
 `tools/test_cube_recovery.cpp` with a C++17 host compiler.
 

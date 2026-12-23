@@ -5,7 +5,7 @@
 #define BACKLIGHT_PIN 25
 #define BACKLIGHT_ACTIVE_LOW true
 #define TOUCH_PIN 32
-#define TOUCH_RATIO 0.82f   // classic ESP32: raw reading falls on contact
+#define TOUCH_RATIO 0.82f   // Deliberately stricter physical confirmation in recovery only
 #define PANEL_ROTATION 0
 #include <AeroLightsOTA.h>
 
@@ -26,6 +26,8 @@
 #include <time.h>
 #include <esp_ota_ops.h>
 #include <esp_random.h>
+#include "NavScale.h"
+#include "TouchInput.h"
 
 #if !defined(CONFIG_IDF_TARGET_ESP32) || !defined(ST7789_DRIVER) || TFT_WIDTH != 240 || TFT_HEIGHT != 240
 #error "Select ESP32 Dev Module and keep build_opt.h beside AeroCube.ino"
@@ -38,6 +40,8 @@ constexpr uint32_t LIVE_MS = 2000;
 enum App : uint8_t { ND = 1, RADAR, CLOCK_APP };
 struct Settings {
   uint8_t app = CLOCK_APP, brightness = 75;
+  uint8_t sensitivity = 1;
+  int navRange = NavScale::defaultNm;
   bool autoSwitch = true;
   uint32_t timeout = 30;
   float lat = 25.4052f, lon = 55.5136f, tz = 4;
@@ -77,8 +81,37 @@ String deviceKey, updateMessage = "Ready";
 uint8_t activeApp;
 bool setupMode = false, ideBusy = false, webBusy = false, rebooting = false;
 bool received = false, autoEntered = false, dirty = true;
-uint32_t lastPacket, radarTime, weatherTime, onlineAt, restartAt, brightnessAt;
+uint32_t lastPacket, radarTime, weatherTime, onlineAt, restartAt;
 float baseline;
+TouchInput button;
+struct PadSample { uint32_t value, at; };
+QueueHandle_t padSamples = nullptr;
+#include "RadarMap.h"
+
+uint8_t previewApp;
+uint32_t previewAt, nextRadar;
+String radarStatus = "Idle";
+bool viewing(App app) {
+  return activeApp == app || (previewApp == app && millis()-previewAt < 4000);
+}
+void resetRadar() {
+  radarTime = nextRadar = 0;
+  radarStatus = "Idle";
+  selectMap();
+  dirty = true;
+}
+void setRange(int nm) {
+  if (cfg.radius == nm) return;
+  cfg.radius = nm;
+  prefs.putInt("radius",nm);
+  resetRadar();
+}
+void setNavRange(int nm) {
+  if (cfg.navRange == nm || !NavScale::valid(nm)) return;
+  cfg.navRange = nm;
+  prefs.putInt("navRange",nm);
+  dirty = true;
+}
 
 bool live() { return received && millis() - lastPacket < LIVE_MS; }
 bool timeReady() { return time(nullptr) > 1700000000; }
@@ -110,44 +143,61 @@ void loadSettings() {
   }
   activeApp = cfg.app = prefs.getUChar("app", cfg.app);
   cfg.brightness = prefs.getUChar("brightness", cfg.brightness);
+  cfg.sensitivity = prefs.getUChar("sensitivity",1);
+  if (cfg.sensitivity>2) cfg.sensitivity=1;
+  int range=prefs.getInt("navRange",NavScale::defaultNm);
+  if (NavScale::valid(range)) cfg.navRange=range;
   cfg.autoSwitch = prefs.getBool("auto", cfg.autoSwitch);
   cfg.timeout = prefs.getUInt("timeout", cfg.timeout);
   cfg.lat = prefs.getFloat("lat", cfg.lat);
   cfg.lon = prefs.getFloat("lon", cfg.lon);
   cfg.radius = prefs.getInt("radius", cfg.radius);
+  selectMap();
   cfg.tz = prefs.getFloat("tz", cfg.tz);
   prefs.getString("icao", cfg.icao).toCharArray(cfg.icao, sizeof(cfg.icao));
   prefs.getString("lights", cfg.lights).toCharArray(cfg.lights, sizeof(cfg.lights));
 }
 
+// Sample independently of slow framebuffer transfers. Only loop() consumes
+// gestures and changes the display, network queries or preferences.
+void readPadTask(void *) {
+  for (;;) {
+    PadSample sample{touchRead(TOUCH_PIN),millis()};
+    xQueueSend(padSamples,&sample,0);
+    delay(10);
+  }
+}
+
+void processTouch(uint32_t value, uint32_t now) {
+  static uint8_t pressedApp;
+  bool wasPressed=button.pressed;
+  auto event=button.sample(value,now,cfg.sensitivity);
+  if (!wasPressed && button.pressed) pressedApp=activeApp;
+  if (event==TouchInput::Hold) chooseApp(activeApp%3+1);
+  else if (event==TouchInput::Tap && pressedApp==activeApp) {
+    if (activeApp==RADAR) setRange(cfg.radius==1 ? 250 : zoomRange(true));
+    else if (activeApp==ND) setNavRange(NavScale::step(cfg.navRange,true,true));
+  }
+  if (wasPressed!=button.pressed) dirty=true;
+}
+
 void handleTouch() {
-  static uint32_t sampled, changed, downAt;
-  static bool raw, pressed, held;
-  uint32_t now = millis();
-  if (now - sampled < 16) return;
-  sampled = now;
-  float value = touchRead(TOUCH_PIN);
-  bool contact = value < baseline * (pressed ? TOUCH_RATIO + 0.06f : TOUCH_RATIO);
-  if (!contact && !pressed) baseline += (value - baseline) * 0.015f;
-  if (contact != raw) {
-    raw = contact;
-    changed = now;
-  }
-  if (now - changed >= 45 && pressed != raw) {
-    pressed = raw;
-    if (pressed) {
-      downAt = now;
-      held = false;
-    } else if (!held) {
-      chooseApp(activeApp % 3 + 1);
+  if (padSamples) {
+    PadSample sample;
+    while (xQueueReceive(padSamples,&sample,0)==pdTRUE) {
+      if (millis()-sample.at < 400) processTouch(sample.value,sample.at);
     }
+  } else {
+    static uint32_t sampled;
+    if (millis()-sampled<10) return;
+    sampled=millis();
+    processTouch(touchRead(TOUCH_PIN),sampled);
   }
-  if (pressed && !held && now - downAt >= 800) {
-    held = true;
-    cfg.brightness = (cfg.brightness / 25 % 4 + 1) * 25;
-    setBacklight(cfg.brightness);
-    prefs.putUChar("brightness", cfg.brightness);
-    brightnessAt = now;
+  if (button.pressed && millis()-button.downAt<TouchInput::holdMs) {
+    // Make progress visible even on the slower clock screen.
+    static uint32_t lastFeedback;
+    if (millis()-lastFeedback<50) return;
+    lastFeedback=millis();
     dirty = true;
   }
 }
@@ -250,12 +300,24 @@ void startStation() {
 }
 
 void initTouch() {
-  baseline = 0;
+  touchRead(TOUCH_PIN); // initialize the driver before collecting a baseline
+  delay(80);
+  uint32_t sum=0,valid=0;
   for (int i = 0; i < 32; ++i) {
-    baseline += touchRead(TOUCH_PIN) / 32.0f;
+    uint32_t reading=touchRead(TOUCH_PIN);
+    if (reading) { sum+=reading; ++valid; }
     delay(10);
   }
+  baseline=valid ? float(sum)/valid : 0;
+  button.idle=baseline;
   touchReady = baseline > 0;
+  if (!setupMode && touchReady) {
+    padSamples=xQueueCreate(32,sizeof(PadSample));
+    if (padSamples && xTaskCreate(readPadTask,"AeroTouch",3072,nullptr,2,nullptr)!=pdPASS) {
+      vQueueDelete(padSamples);
+      padSamples=nullptr; // keep polling in loop if the extra task cannot fit
+    }
+  }
 }
 
 void initDisplay() {
@@ -297,8 +359,8 @@ void setup() {
   }
   if (ssid.length() && WiFi.status() == WL_CONNECTED) startStation();
   else startPortal();
-  initTouch();
   initDisplay();
+  initTouch();
   if (!setupMode) startWorker();
   onlineAt = millis();
 }
@@ -320,10 +382,18 @@ void loop() {
   serviceWorker();
   if (rebooting || installing()) return;
   if (touchReady) handleTouch();
+  else {
+    static uint32_t retried;
+    if (millis()-retried>=2000) {
+      retried=millis();
+      button.idle=touchRead(TOUCH_PIN);
+      touchReady=button.idle>0;
+    }
+  }
   receiveFlight();
   if (!displayReady || millis() - onlineAt < 6500) return;
   static uint32_t painted;
-  if (dirty || millis() - painted >= (activeApp == ND ? 50U : 250U)) {
+  if (dirty || millis() - painted >= (activeApp == ND ? 50U : activeApp == RADAR ? 75U : 250U)) {
     painted = millis();
     drawApp();
     dirty = false;

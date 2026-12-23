@@ -1,6 +1,7 @@
 """Validate the channel and optionally verify or package both Arduino images."""
 
 import argparse
+from hashlib import sha256
 from pathlib import Path
 import re
 import struct
@@ -20,6 +21,25 @@ def require(condition, reason):
         raise SystemExit(reason)
 
 
+def package(destination, image):
+    """Keep the upload filename stable; retain older builds beside it."""
+    if destination.exists():
+        previous = destination.read_bytes()
+        if previous == image:
+            return
+        match = re.search(rb"AeroLights-Cube/(\d+\.\d+\.\d+)\0", previous)
+        tag = "v" + match[1].decode() if match else "unversioned"
+        archive = destination.with_suffix(f".{tag}.bin")
+        if archive.exists() and archive.read_bytes() != previous:
+            archive = destination.with_suffix(f".{tag}-{sha256(previous).hexdigest()[:12]}.bin")
+        if not archive.exists():
+            archive.write_bytes(previous)
+        require(archive.read_bytes() == previous, f"Could not preserve {destination}")
+    staging = destination.with_suffix(".bin.tmp")
+    staging.write_bytes(image)
+    staging.replace(destination)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag")
@@ -27,7 +47,7 @@ def main():
     parser.add_argument("--package-from", type=Path, help="Arduino build directory containing lights/ and cube/")
     args = parser.parse_args()
     if args.package_from and not args.binaries:
-        parser.error("--package-from needs --binaries as the destination")
+        args.binaries = args.package_from / "release"
     images = {}
     lib = ROOT / "libraries/AeroLightsOTA"
     header = (lib / "src/AeroLightsOTA.h").read_text(encoding="utf-8")
@@ -56,6 +76,8 @@ def main():
                 source = args.package_from / subdir / f"{board}.ino.bin"
             require(source.is_file(), f"Missing application: {source}")
             image = source.read_bytes()
+            if board == "AeroCube":
+                require(len(image) <= 0x220000, f"{filename}: exceeds SmallTV Pro's 2,228,224-byte OTA slot")
             require(len(image) >= 36 and image[0] == 0xE9 and 1 <= image[1] <= 16 and
                     struct.unpack_from("<I", image, 32)[0] == 0xABCD5432,
                     f"{filename}: not an ESP application")
@@ -70,7 +92,7 @@ def main():
         # Do not publish a partial pair if validation of either application fails.
         args.binaries.mkdir(parents=True, exist_ok=True)
         for filename, image in images.items():
-            (args.binaries / filename).write_bytes(image)
+            package(args.binaries / filename, image)
 
 
 if __name__ == "__main__":

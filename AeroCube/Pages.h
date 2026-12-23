@@ -67,9 +67,9 @@ static const char PORTAL_PAGE[] PROGMEM = R"AC(
 <button id="scan" type="button">Rescan</button>
 <label>Network (SSID)<input id="ssid" name="ssid" required maxlength="32" placeholder="Select above or enter manually"></label>
 <label>Password<input type="password" name="pass" maxlength="63" autocomplete="new-password" placeholder="Leave blank for open networks"></label>
-<label id="newKey" hidden>New device key · save for future logins<input id="key" name="key" type="password" autocomplete="new-password" pattern="[a-zA-Z0-9]{10,14}" maxlength="14" placeholder="10–14 letters or digits"></label>
+<label id="newKey" hidden>New device key · save for maintenance<input id="key" name="key" type="password" autocomplete="new-password" pattern="[a-zA-Z0-9]{10,14}" maxlength="14" placeholder="10–14 letters or digits"></label>
 <button class="primary" id="save" disabled>Save &amp; Reboot</button><output id="msg"></output>
-<small>Reconnect to your home network, then visit http://aerocube.local/ and sign in as admin with your device key.</small></form></main>
+<small>Reconnect to your home network and open http://aerocube.local/. Anyone on that network can use the dashboard without signing in.</small></form></main>
 <script>
 api('/portal').then(d=>{
  if(d.recovery){put('mode','Recovery · 10 minute session');put('reason',d.reason);$('reason').hidden=false}
@@ -95,79 +95,197 @@ $('join').onsubmit=async e=>{
 </script></body></html>)AC";
 
 static const char DASHBOARD_PAGE[] PROGMEM = R"AC(
-<main><header><div><h1><span>✈</span> AeroCube <small> / MSFS 2024</small></h1>
-<small>SmallTV Pro · 240 × 240 · UDP :4211</small></div><div class="row"><span id="appName" class="badge"></span><span class="badge" id="link">Connecting…</span></div></header>
-<div class="grid"><div class="stack">
-<section class="card"><h2>Flight deck</h2>
-<div class="stage"><div id="nav">Waiting for simulator</div>
-<div class="row" id="lamps"><span class="badge">NAV</span><span class="badge">BCN</span><span class="badge">STRB</span><span class="badge">TAXI</span></div></div>
-<label>Active app · sets startup default<select id="app"><option value="1">MSFS ND ARC</option><option value="2">Live ADS-B Radar</option><option value="3">Aviation Clock</option></select></label>
-<label><span class="row">Brightness <output id="level"></output></span><input id="brightness" type="range" min="1" max="100"></label>
-<output id="controls"></output></section>
-<form id="settings" class="card"><h2>Automation &amp; companion</h2>
-<label class="row">Auto-switch clock to ND on MSFS UDP<input id="auto" type="checkbox"></label>
-<label>Return to clock after signal loss (seconds · 0 = off)<input id="timeout" name="timeout" type="number" required min="0" max="86400"></label>
-<label>AircraftLights host<input name="lights" id="lights" maxlength="64" placeholder="aircraftlights.local"></label>
-<a id="companion" hidden target="_blank" rel="noopener">Open AircraftLights ↗</a>
-<hr><h2>Radar &amp; clock</h2>
+<style>
+body{background:#0a0e14;--card:#121923;--border:#293542;--muted:#a0afc0;--accent:#5ed2fc}
+main{max-width:850px;margin:clamp(6px,4vh,54px) auto}
+header{margin-bottom:22px}h1{display:flex;gap:10px;align-items:center;font-size:24px}
+svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+h1 svg{color:var(--accent);width:32px;height:32px}
+.deck{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:22px;align-items:center;border-radius:18px}
+.display{background:#070a0e;border:1px solid #263646;border-radius:14px;padding:14px;min-width:0;text-align:center}
+.display .row{font:600 11px/1.5 monospace;letter-spacing:1.1px;color:var(--muted);text-transform:uppercase}
+#mode{color:#66e7ac}.display canvas{display:block;width:min(100%,312px);aspect-ratio:1;margin:14px auto;background:black;border-radius:10px;image-rendering:pixelated}
+#screenInfo{font-size:13px;color:var(--muted);min-height:1.5em}
+.app{display:flex;align-items:center;gap:14px;padding:12px 15px;text-align:left;background:#101620;border-radius:10px}
+.app b{font-size:15px;display:block}.app small{font-weight:400}.app svg{color:var(--muted)}
+.app[aria-pressed=true]{background:#10293a;border-color:#4ac7fb}.app[aria-pressed=true] svg,output{color:var(--accent)}
+.app[data-live=true]:after{content:'ON CUBE';font:600 10px monospace;color:#6ee6b0;margin-left:auto;letter-spacing:.06em}
+button.primary{background:#6dd7fc;color:#071823;padding:12px}button.primary:disabled{opacity:.68}
+.zoom{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;gap:8px}
+.zoom button{font-size:22px;line-height:20px;padding:8px}.zoom b{font:600 15px monospace}
+details{margin-top:12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+summary{cursor:pointer;font-weight:600;padding:15px 18px}summary small{float:right;font-weight:400}
+details>.stack{padding:0 18px 18px}output:empty{display:none}#mapInfo{font-size:12px}
+@media(max-width:680px){.deck{grid-template-columns:1fr;gap:16px;padding:12px}.display canvas{width:min(100%,240px);margin:8px auto}
+header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:10px}summary small{font-size:12px}}
+</style>
+<main><header><h1><svg viewBox="0 0 24 24"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 10.2l10-5.5"/></svg>AeroCube</h1>
+<span id="link" class="badge">Connecting…</span></header>
+<div class="card deck">
+<section class="display">
+<div class="row"><span id="mode">Connecting</span><span>240 × 240</span></div>
+<canvas id="screen" width="240" height="240" aria-label="AeroCube screen preview"></canvas>
+<div id="screenInfo">Waiting for the cube…</div>
+</section>
+<section class="stack">
+<h2>Choose a display</h2>
+<button class="app" id="app3" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2M12 2v1M12 21v1M2 12h1M21 12h1"/></svg>
+<span><b>Aviation clock</b><small id="weather">Local time &amp; weather</small></span></button>
+<button class="app" id="app2" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5.5"/><path d="m12 12 7-7"/><circle cx="7" cy="15" r="1"/></svg>
+<span><b>Aircraft radar</b><small id="radar">Nearby ADS-B traffic</small></span></button>
+<button class="app" id="app1" disabled><svg viewBox="0 0 24 24"><path d="M12 2 21 21 12 16 3 21zM12 2v14"/></svg>
+<span><b>MSFS navigation</b><small id="nav">Simulator offline</small></span></button>
+<div id="zoomTools" hidden>
+<div class="zoom"><button id="out" aria-label="Zoom out">−</button><b id="range"></b><button id="in" aria-label="Zoom in">+</button></div>
+<div id="radarTools" hidden>
+<small id="mapInfo"></small>
+<small><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · adsb.fi</small>
+</div></div>
+<label id="sampleRow" class="row" hidden>Preview sample flight<input id="sample" type="checkbox"></label>
+<button id="apply" class="primary" disabled>Show on cube</button>
+<label><span class="row">Brightness <output id="level"></output></span><input id="brightness" type="range" min="1" max="100" disabled></label>
+<small>Tap the top to zoom radar or navigation. Hold 0.8 s to switch apps. <a href="/diagnostics">Test touch</a></small>
+<output id="controls" aria-live="polite"></output>
+</section></div>
+<details><summary>App settings <small>Location, time &amp; MSFS</small></summary>
+<form id="settings" class="stack"><h2>Radar &amp; clock</h2>
 <div class="pair"><label>Latitude<input name="lat" id="lat" type="number" step="any" required min="-90" max="90"></label>
 <label>Longitude<input name="lon" id="lon" type="number" step="any" required min="-180" max="180"></label>
 <label>Radius (NM)<input name="radius" id="radius" type="number" required min="1" max="250"></label>
 <label>UTC offset (hours)<input name="tz" id="tz" type="number" required min="-12" max="14" step=".25"></label></div>
 <label>Weather station (ICAO)<input name="icao" id="icao" maxlength="4" pattern="[A-Za-z0-9]{4}" placeholder="Use radar coordinates"></label>
-<small>Leave blank for Open-Meteo at the radar center.</small>
-<button class="primary" id="save" disabled>Save settings</button><output id="saved"></output></form></div>
-<div class="stack"><section class="card"><h2>System &amp; updates</h2>
-<div class="row"><span class="muted">Firmware</span><b id="version">—</b></div>
+<small>Leave ICAO blank for weather at the radar center. Custom maps load through this browser from OpenFreeMap.</small>
+<hr><h2>Simulator</h2>
+<label class="row">Switch clock to navigation when MSFS connects<input id="auto" type="checkbox"></label>
+<label>Return to clock after signal loss (seconds · 0 = off)<input id="timeout" name="timeout" type="number" required min="0" max="86400"></label>
+<label>AircraftLights host<input name="lights" id="lights" maxlength="64" placeholder="aircraftlights.local"></label>
+<a id="companion" hidden target="_blank" rel="noopener">Open AircraftLights ↗</a>
+<button class="primary" id="save" disabled>Save settings</button><output id="saved"></output></form></details>
+<details><summary>System &amp; updates <small id="version">—</small></summary><div class="stack">
 <div class="row"><span class="muted">Local IP</span><span id="ip">—</span></div>
 <div class="row"><span class="muted">Startup app</span><span id="startup">—</span></div>
 <div class="row"><span class="muted">Time sync</span><span id="ntp">—</span></div>
+<small>Firmware installation, recovery and Wi-Fi reset require admin and the device key shown at startup.</small>
 <hr><h2>GitHub Online Updater</h2><small>)AC" GITHUB_REPO R"AC( · latest release</small>
 <button id="check">Check for Updates</button>
 <button class="primary" id="install" disabled>Install Latest from GitHub</button>
 <progress id="bar" max="100" hidden></progress><output id="update"></output>
 <hr><div class="pair"><a class="btn" href="/update">Manual update (.bin)</a><a class="btn" href="/diagnostics">Diagnostics</a></div>
-<button class="danger" id="reset">Reset Wi-Fi</button></section>
-<section class="card"><h2>Live services</h2><div class="row"><span class="muted">ADS-B · adsb.fi</span><span id="radar"></span></div>
-<div class="row"><span class="muted">Weather</span><span id="weather"></span></div>
-<small>Feeds refresh while their app is visible. Tap the top to change apps. Hold for 0.8 s to step brightness.</small></section>
-</div></div></main>
+<button class="danger" id="reset">Reset Wi-Fi</button></div></details></main>
+<script src="/map.js"></script>
 <script>
-let first=true,editing=false,updating=false;
+let device,selected,editing=false,updating=false,changing=false,attemptedMap=0;
 const names=['','MSFS ND ARC','Live ADS-B Radar','Aviation Clock'];
 function companion(host){$('companion').hidden=!host;$('companion').href='http://'+host+'/'}
-async function poll(){
+const ctx=$('screen').getContext('2d'),image=ctx.createImageData(240,240);
+function showPixels(raw){
+ if(raw.length!==57600)throw Error('Incomplete screen');
+ for(let i=0;i<raw.length;i++){
+  const c=raw[i],j=i*4;
+  image.data[j]=(c>>5)*255/7;image.data[j+1]=((c>>2)&7)*255/7;
+  image.data[j+2]=(c&3)*85;image.data[j+3]=255;
+ }
+ ctx.putImageData(image,0,0);
+}
+function selection(){
+ const d=device;
+ for(const i of [1,2,3]){
+  const el=$(`app${i}`);el.disabled=changing||d.installing;
+  el.setAttribute('aria-pressed',String(i===selected));el.dataset.live=i===d.app;
+ }
+ $('sampleRow').hidden=selected!==1||d.live;
+ $('zoomTools').hidden=selected===3;
+ $('radarTools').hidden=selected!==2;
+ const nav=selected===1,range=nav?d.navRange:d.radius;
+ $('in').disabled=changing||d.installing||range<=(nav?5:1);
+ $('out').disabled=changing||d.installing||range>=(nav?320:250);
+ put('range',`${range} NM ${nav?'range':'radius'}`);
+ $('apply').disabled=changing||d.installing||(d.app===selected&&d.startup===selected);
+ put('apply',selected!==d.app?'Show on cube':d.startup!==selected?'Make startup app':'On cube');
+ if(d.map)put('mapInfo','');
+ if(selected===2&&!d.map&&!d.busy&&attemptedMap!==d.generation)loadMap(d);
+}
+async function loadMap(d){
+ attemptedMap=d.generation;
+ put('mapInfo','Loading local map… ');
  try{
-  const d=await api('/status');
-  if(first){
-   for(const id of ['lat','lon','radius','timeout','tz','icao','lights'])$(id).value=d[id];
-   $('auto').checked=d.auto;companion(d.lights);$('save').disabled=false;first=false;
+  const packed=await radarMap(document.createElement('canvas'),d.lat,d.lon,d.radius);
+  for(let i=0;i<packed.length;i+=1000){
+   if(device.generation!==d.generation||device.map)return;
+   const pixels=Array.from(packed.slice(i,i+1000),v=>v.toString(16).padStart(2,'0')).join('');
+   await api('/map',{generation:d.generation,offset:i,pixels});
   }
-  put('link',d.live?'MSFS online':'MSFS offline');$('link').classList.toggle('on',d.live);
-  put('nav',d.live?`HDG ${String(d.hdg).padStart(3,'0')}   GS ${d.gs} KT   ALT ${d.alt} FT`:'Waiting for simulator');
-  [...$('lamps').children].forEach((el,i)=>el.classList.toggle('on',d.live&&!!d.bits[i]));
-  put('appName',names[d.app]);put('startup',names[d.startup]);put('ntp',d.synced?'Synchronized':'Waiting for NTP');
-  if(!editing){$('app').value=d.app;$('brightness').value=d.brightness;put('level',d.brightness+'%')}
-  for(const id of ['ip','version','weather','radar'])put(id,d[id]);
-  $('bar').hidden=!d.installing;$('bar').value=d.progress;
-  put('update',d.message+(d.installing?' '+d.progress+'%':''));
-  $('install').disabled=d.busy||!d.available;$('check').disabled=$('reset').disabled=d.busy;
-  if(updating&&!d.busy&&d.progress===100){setTimeout(()=>location.reload(),9000);return}
-  updating=d.installing;
- }catch(e){put('link','Disconnected');$('link').classList.remove('on');if(updating){setTimeout(()=>location.reload(),12000);return}}
- setTimeout(poll,updating?450:1800);
+  if(device.generation===d.generation)put('mapInfo','');
+ }catch(e){if(device.generation===d.generation&&!device.map)put('mapInfo','Map unavailable. Reload to retry. ')}
 }
-async function control(id){
- editing=true;
- try{await api('/control',{[id]:$(id).value});put('controls','')}catch(e){put('controls',e.message)}
- finally{editing=false}
+async function refreshStatus(){
+ const d=await api('/status');
+ if(!device){
+  for(const id of ['lat','lon','radius','timeout','tz','icao','lights'])$(id).value=d[id];
+  $('auto').checked=d.auto;companion(d.lights);$('save').disabled=false;$('brightness').disabled=false;
+ }
+ if(!device||device.app!==d.app)selected=d.app;
+ if(device&&device.radius!==d.radius)$('radius').value=d.radius;
+ device=d;
+ if(d.live)$('sample').checked=false;
+ put('link','● Connected');$('link').classList.add('on');
+ put('nav',d.live?`HDG ${String(d.hdg).padStart(3,'0')} · ${d.gs} kt · ${d.alt} ft`:'Simulator offline');
+ put('weather',`${d.icao||'Local'} · ${d.weather}`);
+ put('radar',`${d.radius} NM · ${d.targets<0?d.radar:d.targets+' aircraft'}`);
+ put('startup',names[d.startup]);put('ntp',d.synced?'Synchronized':'Waiting for NTP');
+ if(!editing){$('brightness').value=d.brightness;put('level',d.brightness+'%')}
+ put('ip',d.ip);put('version','v'+d.version);
+ $('bar').hidden=!d.installing;$('bar').value=d.progress;
+ put('update',d.message+(d.installing?' '+d.progress+'%':''));
+ $('install').disabled=d.busy||!d.available;$('check').disabled=$('reset').disabled=d.busy;
+ if(updating&&!d.busy&&d.progress===100){setTimeout(()=>location.reload(),9000);return}
+ updating=d.installing;
+ selection();
 }
-$('app').onchange=()=>control('app');
+let nextStatus=0;
+async function poll(){
+ if(document.hidden){setTimeout(poll,1000);return}
+ try{
+  if(!device||Date.now()>=nextStatus||updating){
+   await refreshStatus();nextStatus=Date.now()+1400;
+  }
+  if(!updating&&!changing){
+   const app=selected,sample=app===1&&$('sample').checked;
+   const r=await fetch(`/screen?app=${app}&sample=${sample?1:0}`,{cache:'no-store'});
+   if(!r.ok)throw Error(await r.text());
+   const raw=new Uint8Array(await r.arrayBuffer());
+   if(selected===app){
+    showPixels(raw);
+    const demo=r.headers.get('X-Sample')==='1';
+    put('mode',demo?'Sample flight':app===device.app?'● Live screen':'Preview');
+    put('screenInfo',demo?'Example only · never sent to the cube':app===device.app?names[app]:'On cube: '+names[device.app]);
+   }
+  }else if(updating){
+   put('mode','Updating');put('screenInfo',device.message);
+  }
+ }catch(e){
+  put('link','Reconnecting…');$('link').classList.remove('on');put('mode','Paused');put('screenInfo',e.message);
+  if(updating){setTimeout(()=>location.reload(),12000);return}
+  nextStatus=0;setTimeout(poll,2000);return;
+ }
+ setTimeout(poll,selected===3&&!updating?850:420);
+}
+async function control(body){
+ changing=true;selection();
+ try{await api('/control',body);await refreshStatus();put('controls','')}catch(e){put('controls',e.message)}
+ finally{editing=changing=false;selection()}
+}
+for(const i of [1,2,3])$(`app${i}`).onclick=()=>{
+ selected=i;$('sample').checked=i===1&&!device.live&&device.app!==1;
+ put('mode','Loading…');selection();
+};
+$('apply').onclick=()=>{$('sample').checked=false;control({app:selected})};
+for(const zoom of ['in','out'])$(zoom).onclick=()=>control(selected===1?{navZoom:zoom}:{zoom});
 $('brightness').oninput=e=>{editing=true;put('level',e.target.value+'%')};
-$('brightness').onchange=()=>control('brightness');
+$('brightness').onchange=()=>control({brightness:$('brightness').value});
 $('settings').onsubmit=async e=>{
  e.preventDefault();const body=new FormData(e.target);body.set('auto',$('auto').checked?'1':'0');
- try{await api('/settings',body);put('saved','Settings saved');companion($('lights').value)}catch(err){put('saved',err.message)}
+ try{await api('/settings',body);await refreshStatus();put('saved','Settings saved');companion($('lights').value)}catch(err){put('saved',err.message)}
 };
 for(const id of ['check','install','reset'])$(id).onclick=async()=>{
  if(id!=='check'&&!confirm(id==='install'?'Overwrite the other firmware slot, install the latest firmware and reboot?':'Forget Wi-Fi and restart in setup mode?'))return;
@@ -269,6 +387,14 @@ $('recovery').onclick=()=>restart('/recovery',device.recovery?'Restart normally?
 
 static const char DIAGNOSTICS_PAGE[] PROGMEM = R"AC(
 <main><header><h1><span>✈</span> AeroCube · Diagnostics</h1><div class="row"><a href="/update">Manual update</a><a href="/">Home</a></div></header>
+<section class="card" id="pad" style="margin-bottom:12px" hidden>
+<div class="row"><h2>Top touch sensor</h2><span class="badge" id="contact">Idle</span></div>
+<div class="stage" id="readings"></div>
+<label>Touch sensitivity<select id="sensitivity">
+<option value="0">Low · 9% drop</option><option value="1">Normal · 4% drop</option><option value="2">High · 1.5% drop</option>
+</select></label>
+<small>Tap once to zoom radar or navigation. Hold for 0.8 s to change apps. Try High if the reading drops but taps are missed, or Low for accidental touches. Changes save immediately.</small>
+<output id="padError"></output></section>
 <div class="grid"><section class="card"><h2>Hardware &amp; startup</h2>
 <div id="unit" class="stage">Reading device…</div><dl id="facts" class="facts"></dl>
 <small>Framebuffer allocation does not confirm that the display or its wiring works. In recovery, display and touch initialization are skipped.</small>
@@ -277,6 +403,29 @@ static const char DIAGNOSTICS_PAGE[] PROGMEM = R"AC(
 <div class="stage" id="ota"></div><small>Offsets are hexadecimal. Sizes are bytes. This is the device's current partition layout, not the build profile.</small>
 </section></div></main>
 <script>
+let watching=false;
+function showPad(d){
+ if(d.sensitivity===undefined)return;
+ $('pad').hidden=false;
+ put('contact',d.pressed?'Pressed':'Idle');
+ put('readings',`GPIO ${d.pin} · Now ${d.touch} · Idle ${d.baseline} · Trigger ${d.threshold} · Recent low ${d.low} · Taps ${d.taps} · Holds ${d.holds}`);
+ if(!watching){
+  $('sensitivity').value=d.sensitivity;
+  watching=true;setTimeout(watchPad,350);
+ }
+}
+async function watchPad(){
+ try{
+  if(!document.hidden)showPad(await api('/api/diagnostics?pad=1'));
+ }catch{put('contact','Offline')}
+ setTimeout(watchPad,350);
+}
+$('sensitivity').onchange=async e=>{
+ const input=e.target;input.disabled=true;
+ try{await api('/control',{sensitivity:input.value});put('padError','Sensitivity saved')}
+ catch(err){put('padError',err.message)}
+ finally{input.disabled=false}
+};
 function facts(id,pairs){
  const el=$(id);el.replaceChildren();
  for(const [k,v] of pairs){
@@ -288,11 +437,12 @@ async function refresh(){
  $('refresh').disabled=true;
  try{
   const d=await api('/api/diagnostics');
+  showPad(d);
   put('unit',`v${d.version} · ${d.mode} · ${d.ip}`);
   facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Free heap',bytes(d.heap)],
    ['Largest block',bytes(d.largest)],['PSRAM free / total',`${bytes(d.freePsram)} / ${bytes(d.psram)}`],
    ['Reset',d.reset],['Uptime',`${d.uptime} s`],['Startup',d.boot],['Early faults',d.crashes],['Display',d.display],
-   ['Touch',d.pin===undefined?'Unavailable':`GPIO ${d.pin} · ${d.touch} / baseline ${d.baseline}`]]);
+   ['Touch',d.pin===undefined?'Unavailable':d.sensitivity===undefined?`GPIO ${d.pin} · ${d.touch} / baseline ${d.baseline}`:'Live readings above']]);
   facts('slots',d.partitions.map(p=>[p.label,`0x${p.address.toString(16)} · ${bytes(p.size)}`]));
   put('ota',`Running: ${d.running} · OTA target: ${d.target} · ${bytes(d.capacity)}`);put('error',d.reason);
  }catch(e){put('error',e.message)}
