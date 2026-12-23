@@ -200,21 +200,29 @@ void receiveFlight() {
   }
 }
 
+#include "Recovery.h"
 #include "Display.h"
 #include "Online.h"
 #include "Dashboard.h"
 
 void startPortal() {
   setupMode = true;
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.setAutoReconnect(false);
   WiFi.disconnect();
+  WiFi.mode(pairingMode ? WIFI_AP : WIFI_AP_STA);
   IPAddress address(192, 168, 4, 1);
   WiFi.softAPConfig(address, address, IPAddress(255,255,255,0));
-  WiFi.softAP(AP_NAME, deviceKey.c_str());
+  const char *name = recoveryMode ? RECOVERY_AP : AP_NAME;
+  bool started = pairingMode ? WiFi.softAP(PAIR_AP,nullptr,1,0,1)
+                             : WiFi.softAP(name,portalKey().c_str(),1,0,1);
+  if (!started) { delay(1500); ESP.restart(); return; }
+  portalStarted = millis();
   dns.start(53, "*", address);
-  showNetwork(AP_NAME, address.toString(), true);
-  WiFi.scanNetworks(true);
-  portalRoutes();
+  if (pairingMode) pairingRoutes();
+  else {
+    portalRoutes();
+    WiFi.scanNetworks(true);
+  }
   server.begin();
 }
 
@@ -239,9 +247,29 @@ void startStation() {
   udp.begin(UDP_PORT);
   dashboardRoutes();
   server.begin();
-  startWorker();
-  showNetwork("aerocube.local", WiFi.localIP().toString(), false);
-  onlineAt = millis();
+}
+
+void initTouch() {
+  baseline = 0;
+  for (int i = 0; i < 32; ++i) {
+    baseline += touchRead(TOUCH_PIN) / 32.0f;
+    delay(10);
+  }
+  touchReady = baseline > 0;
+}
+
+void initDisplay() {
+  ledcAttach(BACKLIGHT_PIN, 5000, 8);
+  setBacklight(0);
+  tft.init();
+  tft.setRotation(PANEL_ROTATION);
+  // RGB332 uses 57,600 bytes. Leave room for TLS on boards without PSRAM.
+  frame.setColorDepth(8);
+  displayReady = frame.createSprite(240, 240) != nullptr;
+  if (!displayReady) return; // keep serving recovery and diagnostics without SPI
+  showNetwork(setupMode ? AP_NAME : "aerocube.local",
+              (setupMode ? WiFi.softAPIP() : WiFi.localIP()).toString(),setupMode);
+  setBacklight(cfg.brightness);
 }
 
 void setup() {
@@ -250,24 +278,11 @@ void setup() {
   WiFi.setHostname(HOST);
   WiFi.mode(WIFI_STA);
   loadSettings();
-  ledcAttach(BACKLIGHT_PIN, 5000, 8);
-  setBacklight(0);
-  tft.init();
-  tft.setRotation(PANEL_ROTATION);
-  // RGB332 uses 57,600 bytes. Leave room for TLS on boards without PSRAM.
-  frame.setColorDepth(8);
-  if (!frame.createSprite(240, 240)) {
-    tft.fillScreen(TFT_BLACK);
-    tft.drawString("Framebuffer error", 12, 100, 2);
-    setBacklight(75);
-    delay(5000);
-    ESP.restart();
-  }
-  showMessage("AeroCube", "Connecting to Wi-Fi");
-  setBacklight(cfg.brightness);
-  for (int i = 0; i < 32; ++i) {
-    baseline += touchRead(TOUCH_PIN) / 32.0f;
-    delay(10);
+  beginRecovery();
+  if (pairingMode || recoveryMode) {
+    startPortal();
+    if (pairingMode) initTouch();
+    return;
   }
   String ssid = prefs.getString("wifi_ssid", "");
   if (ssid.length()) {
@@ -275,10 +290,17 @@ void setup() {
     if (!password.length()) WiFi.setMinSecurity(WIFI_AUTH_OPEN);
     WiFi.begin(ssid.c_str(), password.length() ? password.c_str() : nullptr);
     uint32_t start = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) delay(50);
-    if (WiFi.status() == WL_CONNECTED) { startStation(); return; }
+    while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
+      serviceBootGuard();
+      delay(50);
+    }
   }
-  startPortal();
+  if (ssid.length() && WiFi.status() == WL_CONNECTED) startStation();
+  else startPortal();
+  initTouch();
+  initDisplay();
+  if (!setupMode) startWorker();
+  onlineAt = millis();
 }
 
 void loop() {
@@ -287,16 +309,19 @@ void loop() {
     if (due(restartAt)) ESP.restart();
     return;
   }
+  if (!recoveryMode && !pairingMode) serviceBootGuard();
   if (setupMode) dns.processNextRequest();
   server.handleClient();
+  if (pairingMode && !rebooting) servicePairing();
+  if (recoveryMode && !webBusy && !rebooting && millis()-portalStarted >= RESCUE_MS) rebootSoon();
   if (setupMode || rebooting) return;
-  if (!webBusy && !installing()) ArduinoOTA.handle();
+  if (!updateBusy()) ArduinoOTA.handle();
   if (ideBusy || webBusy || rebooting) return;
   serviceWorker();
   if (rebooting || installing()) return;
-  handleTouch();
+  if (touchReady) handleTouch();
   receiveFlight();
-  if (millis() - onlineAt < 6500) return;
+  if (!displayReady || millis() - onlineAt < 6500) return;
   static uint32_t painted;
   if (dirty || millis() - painted >= (activeApp == ND ? 50U : 250U)) {
     painted = millis();

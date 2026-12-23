@@ -1,5 +1,6 @@
 #pragma once
 #include "Pages.h"
+#include "ImageHeader.h"
 
 void page(const char *body) {
   server.sendHeader("Cache-Control","no-store");
@@ -23,9 +24,20 @@ void reply(const String &message = "OK") {
 void reject(const String &message, int code=400) {
   server.send(code,"text/plain",message);
 }
-bool authorized() {
-  if (!setupMode && !server.authenticate("admin", deviceKey.c_str())) {
-    server.requestAuthentication(BASIC_AUTH,"AeroCube - key on startup display");
+bool localPortalClient() {
+  return server.client().localIP() == WiFi.softAPIP();
+}
+bool adminLogin() {
+  return (!setupMode || localPortalClient()) &&
+         server.authenticate("admin",setupMode ? portalKey().c_str() : deviceKey.c_str());
+}
+bool authorized(bool maintenance=false) {
+  if (setupMode && !localPortalClient()) {
+    reject("Join the device hotspot first",403);
+    return false;
+  }
+  if ((!setupMode || maintenance) && !adminLogin()) {
+    server.requestAuthentication(BASIC_AUTH,"AeroCube - admin / device or hotspot key");
     return false;
   }
   if (server.method() == HTTP_POST && server.header("X-AeroCube") != "1") {
@@ -38,10 +50,43 @@ void collectHeaders() {
   const char *keys[] = {"X-AeroCube","X-Size"};
   server.collectHeaders(keys,2);
 }
+void captiveRedirect() {
+  server.sendHeader("Location","http://192.168.4.1/",true);
+  server.send(302,"text/plain","");
+}
+void pairingRoutes() {
+  collectHeaders();
+  server.on("/",HTTP_GET,[](){ page(PAIR_PAGE); });
+  server.on("/pair",HTTP_POST,[](){
+    if (!authorized()) return;
+    if (!touchReady || WiFi.softAPgetStationNum() != 1 || millis()-portalStarted >= PAIR_MS-30000)
+      return reject("Pairing unavailable. Retry the three-start gesture.",409);
+    if (pairCode.length()) return reject("A pairing request is already active. Wait 30 seconds.",409);
+    char code[17];
+    snprintf(code,sizeof(code),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+    pairCode = code;
+    pairArmedAt = millis();
+    pairHeldAt = 0;
+    pairReleased = false;
+    reply(pairCode);
+  });
+  server.onNotFound(captiveRedirect);
+}
+void maintenanceRoutes();
 void portalRoutes() {
   collectHeaders();
-  server.on("/",HTTP_GET,[]() { page(PORTAL_PAGE); });
+  maintenanceRoutes();
+  server.on("/",HTTP_GET,[]() { if (authorized()) page(PORTAL_PAGE); });
+  server.on("/portal",HTTP_GET,[](){
+    if (!authorized()) return;
+    JsonDocument d;
+    d["recovery"] = recoveryMode;
+    d["paired"] = temporaryKey.length() > 0;
+    d["reason"] = recoveryReason;
+    jsonReply(d);
+  });
   server.on("/scan",HTTP_GET,[]() {
+    if (!authorized()) return;
     int count = WiFi.scanComplete();
     if (server.hasArg("again") && count != WIFI_SCAN_RUNNING) {
       WiFi.scanDelete();
@@ -64,19 +109,25 @@ void portalRoutes() {
   });
   server.on("/join",HTTP_POST,[]() {
     if (!authorized()) return;
+    if (updateBusy()) return reject("An update is running",409);
     String ssid = server.arg("ssid"), pass = server.arg("pass");
     if (!ssid.length() || ssid.length()>32 || pass.length()>63 || (pass.length() && pass.length()<8))
       return reject("Enter an SSID and either an empty or 8–63 byte password.");
+    if (temporaryKey.length()) {
+      String key = server.arg("key");
+      if (key.length()<10 || key.length()>14 || key == temporaryKey)
+        return reject("Set a new 10–14 character device key");
+      for (unsigned i=0; i<key.length(); ++i)
+        if (!isalnum((unsigned char)key[i])) return reject("Use letters and digits only");
+      if (!prefs.putString("key",key)) return reject("Device key could not be saved",500);
+    }
     if (!prefs.putString("wifi_ssid",ssid) || (pass.length() && !prefs.putString("wifi_pass",pass)))
       return reject("Wi-Fi settings could not be saved",500);
     if (!pass.length()) prefs.remove("wifi_pass");
     reply();
     rebootSoon();
   });
-  server.onNotFound([]() {
-    server.sendHeader("Location","http://192.168.4.1/",true);
-    server.send(302,"text/plain","");
-  });
+  server.onNotFound(captiveRedirect);
 }
 
 void sendStatus() {
@@ -189,25 +240,39 @@ void stopUpload(const String &error) {
   if (webBusy && Update.isRunning()) Update.abort();
   webBusy = false;
   uploadError = error;
+  if (setupMode && displayReady) showNetwork(AP_NAME,WiFi.softAPIP().toString(),true);
   dirty = true;
+}
+const esp_partition_t *uploadSlot() {
+  const auto *slot = esp_ota_get_next_update_partition(nullptr);
+  const auto *running = esp_ota_get_running_partition();
+  return running && slot && slot->address != running->address ? slot : nullptr;
 }
 void uploadChunk() {
   HTTPUpload &u = server.upload();
   if (u.status == UPLOAD_FILE_START) {
-    if (!server.authenticate("admin",deviceKey.c_str()) || server.header("X-AeroCube")!="1") return;
-    if (updateBusy()) { uploadError = "Updater busy"; return; }
+    if (webBusy) return stopUpload("Select a single application image");
+    if (!adminLogin() || server.header("X-AeroCube")!="1") return;
+    if (updateBusy() || rebooting) { uploadError = "Updater busy"; return; }
     uploadError = "";
     long bytes = server.header("X-Size").toInt();
-    const auto *slot = esp_ota_get_next_update_partition(nullptr);
-    if (!u.filename.endsWith(".bin") || bytes <= 0 || !slot || size_t(bytes)>slot->size) {
-      uploadError = "Select a .bin that fits the OTA slot";
+    const auto *slot = uploadSlot();
+    if (u.name!="firmware" || (u.filename!=AeroOTA::ASSET && u.filename!="AeroCube.ino.bin") ||
+        bytes < 1024 || !slot || size_t(bytes)>slot->size) {
+      uploadError = "Select AeroCube-ESP32.bin or AeroCube.ino.bin that fits the OTA slot";
       return;
     }
     expectedBytes = bytes;
-    if (!Update.begin(expectedBytes,U_FLASH)) { uploadError = Update.errorString(); return; }
     webBusy = true;
-    showUpdate("Local OTA",0);
   } else if (webBusy && u.status == UPLOAD_FILE_WRITE) {
+    if (!u.totalSize) {
+      // Reject foreign chips and bootloaders before erasing the inactive slot.
+      if (!cubeImageHeader(u.buf,u.currentSize))
+        return stopUpload("Not a classic ESP32 application image");
+      if (!Update.begin(expectedBytes,U_FLASH)) return stopUpload(Update.errorString());
+      showUpdate("Local OTA",0);
+    }
+    if (u.totalSize+u.currentSize>expectedBytes) return stopUpload("Upload exceeds declared size");
     if (Update.write(u.buf,u.currentSize) != u.currentSize) return stopUpload(Update.errorString());
     int percent = (u.totalSize + u.currentSize) * 100 / expectedBytes;
     if (percent / 5 != int(u.totalSize * 100 / expectedBytes) / 5) showUpdate("Local OTA",percent);
@@ -216,9 +281,9 @@ void uploadChunk() {
   }
 }
 void finishUpload() {
-  if (!authorized()) return;
-  HTTPUpload &u = server.upload();
+  if (!authorized(true)) return;
   if (!webBusy) return reject(uploadError.length() ? uploadError : String("No firmware uploaded"));
+  HTTPUpload &u = server.upload();
   if (uploadError.length() || u.status != UPLOAD_FILE_END || u.totalSize != expectedBytes) {
     stopUpload("Incomplete firmware upload");
     return reject(uploadError);
@@ -231,8 +296,100 @@ void finishUpload() {
   server.send(200,"text/plain","Installed. Rebooting...");
   rebootSoon();
 }
+
+const char *resetName() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "Power on";
+    case ESP_RST_SW: return "Software restart";
+    case ESP_RST_PANIC: return "Panic";
+    case ESP_RST_INT_WDT: return "Interrupt watchdog";
+    case ESP_RST_TASK_WDT: return "Task watchdog";
+    case ESP_RST_WDT: return "Watchdog";
+    case ESP_RST_BROWNOUT: return "Brownout";
+    default: return "Other";
+  }
+}
+void sendDiagnostics() {
+  if (!authorized(true)) return;
+  const auto *running = esp_ota_get_running_partition();
+  const auto *slot = uploadSlot();
+  JsonDocument d;
+  d["version"] = FW_VERSION;
+  d["mode"] = recoveryMode ? RECOVERY_AP : setupMode ? AP_NAME : "Local network";
+  d["ip"] = (setupMode ? WiFi.softAPIP() : WiFi.localIP()).toString();
+  d["recovery"] = recoveryMode;
+  d["reason"] = recoveryReason;
+  d["busy"] = updateBusy();
+  d["running"] = running ? running->label : "Unknown";
+  d["target"] = slot ? slot->label : "None";
+  d["capacity"] = slot ? slot->size : 0;
+  d["chip"] = ESP.getChipModel();
+  d["revision"] = ESP.getChipRevision();
+  d["flash"] = ESP.getFlashChipSize();
+  d["heap"] = ESP.getFreeHeap();
+  d["largest"] = ESP.getMaxAllocHeap();
+  d["psram"] = ESP.getPsramSize();
+  d["freePsram"] = ESP.getFreePsram();
+  d["uptime"] = millis()/1000;
+  d["reset"] = resetName();
+  d["crashes"] = bootRecord.crashes;
+  d["display"] = recoveryMode ? "Skipped" : displayReady ? "Framebuffer allocated" : "Allocation failed";
+  d["boot"] = recoveryMode ? "Recovery" : bootRecord.unproven ? "Observing startup" : "Stable";
+  if (touchReady) {
+    d["pin"] = TOUCH_PIN;
+    d["baseline"] = int(baseline);
+    d["touch"] = touchRead(TOUCH_PIN);
+  }
+  JsonArray partitions = d["partitions"].to<JsonArray>();
+  for (auto it = esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
+       it; it = esp_partition_next(it)) {
+    const auto *p = esp_partition_get(it);
+    JsonObject item = partitions.add<JsonObject>();
+    item["label"] = p->label;
+    item["address"] = p->address;
+    item["size"] = p->size;
+  }
+  jsonReply(d);
+}
+bool maintenanceAllowed() {
+  if (!authorized(true)) return false;
+  if (!updateBusy() && !rebooting) return true;
+  reject("Updater busy",409);
+  return false;
+}
+void maintenanceRoutes() {
+  server.on("/update",HTTP_GET,[](){ if (authorized(true)) page(UPLOAD_PAGE); });
+  server.on("/update",HTTP_POST,finishUpload,uploadChunk);
+  server.on("/diagnostics",HTTP_GET,[](){ if (authorized(true)) page(DIAGNOSTICS_PAGE); });
+  server.on("/api/diagnostics",HTTP_GET,sendDiagnostics);
+  // Reading the full inactive image is expensive. Do it only on explicit request.
+  server.on("/fallback",HTTP_GET,[](){
+    if (!maintenanceAllowed()) return;
+    String sha;
+    const auto *p = previousImage(false,sha);
+    if (!p) return reject("No eligible alternate application found.",409);
+    JsonDocument d;
+    d["slot"] = p->label;
+    d["sha"] = sha;
+    jsonReply(d);
+  });
+  server.on("/rollback",HTTP_POST,[](){
+    if (!maintenanceAllowed()) return;
+    if (!selectPrevious(false,server.arg("sha")))
+      return reject("Cannot select this image. Check the other slot again.",409);
+    reply("Other slot selected. Rebooting…");
+    rebootSoon();
+  });
+  server.on("/recovery",HTTP_POST,[](){
+    if (!maintenanceAllowed()) return;
+    if (!recoveryMode && !prefs.putBool("rescue",true)) return reject("Could not schedule recovery",500);
+    reply(recoveryMode ? "Restarting with saved settings…" : "Join AeroCube-Recovery with your device key. Open http://192.168.4.1/");
+    rebootSoon();
+  });
+}
 void dashboardRoutes() {
   collectHeaders();
+  maintenanceRoutes();
   server.on("/",HTTP_GET,[](){ if (authorized()) page(DASHBOARD_PAGE); });
   server.on("/status",HTTP_GET,sendStatus);
   server.on("/control",HTTP_POST,saveControls);
@@ -246,6 +403,4 @@ void dashboardRoutes() {
   });
   server.on("/check",HTTP_POST,[](){ queueUpdate(CHECK); });
   server.on("/install",HTTP_POST,[](){ queueUpdate(INSTALL); });
-  server.on("/update",HTTP_GET,[](){ if (authorized()) page(UPLOAD_PAGE); });
-  server.on("/update",HTTP_POST,finishUpload,uploadChunk);
 }

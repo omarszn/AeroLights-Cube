@@ -19,6 +19,9 @@ jobs:
       - name: Check bridge, firmware sources and release tag
         run: |
           python3 -m unittest discover -s Bridge -v
+          g++ -std=c++17 -Wall -Wextra -Werror tools/test_cube_recovery.cpp -o "$RUNNER_TEMP/cube-recovery"
+          "$RUNNER_TEMP/cube-recovery"
+          node tools/test_cube_pages.mjs
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             python3 tools/check_release.py --tag "$GITHUB_REF_NAME"
           else
