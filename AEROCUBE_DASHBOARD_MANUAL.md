@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.0.1
+# AeroCube dashboard and recovery · v2.1.1
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -15,37 +15,84 @@ compatibility and arrange a stock backup and wired recovery before a first insta
 3. Choose a 2.4 GHz network or type its name, enter its password and select
    **Save & Reboot**. Reconnect your browser device to that network.
 4. Open [aerocube.local](http://aerocube.local/) or the cube's DHCP address.
-   Sign in as `admin` with the **device key**, not the home Wi-Fi password.
-   The LAN dashboard uses plain HTTP. Keep it on a trusted local network.
+   No sign-in is needed on the LAN from v2.0.2. Anyone who can reach it can
+   view telemetry, location and diagnostics, change controls and settings, and
+   check for updates. Use a trusted network only. The dashboard uses plain HTTP.
+
+**Maintenance** still requires `admin` and the **device key**, not your home
+Wi-Fi password. This includes the manual updater, installing a GitHub release,
+recovery and Wi-Fi reset. On v2.0.1, use those credentials to open the dashboard
+and install the new version. Updating can overwrite the original factory image.
 
 **Reset Wi-Fi** forgets the cube's network and restarts setup. It does not
 erase the device key or change the lights. The lights have their own IP and
 [separate dashboard](DASHBOARD_MANUAL.md).
 
-## Controls
+## Preview and controls
 
-- **Active app** saves the startup choice immediately. A tap cycles navigation,
-  ADS-B radar and clock. The slider saves on release; a 0.8-second hold steps
-  brightness through 25%, 50%, 75% and 100%.
+- Select **Aviation clock**, **Aircraft radar** or **MSFS navigation** to see
+  a live 240×240 preview. The cube renders the preview without changing its
+  panel. **Show on cube** changes the display and saves the startup choice.
+  **Make startup app** pins an automatically selected app. A sample flight
+  is available when MSFS is offline; it is explicitly labeled and never
+  appears on the physical screen or the lights.
+- The clock has local hour, minute and seconds hands, digital local and Zulu
+  times, date, and a weather strip with temperature, humidity, wind and QNH.
+- **Hold the top for 0.8 seconds** to switch once: clock → navigation →
+  radar → clock. A cyan bar fills along the bottom while you hold. Lift
+  your finger before the next gesture. Use the dashboard slider for brightness.
+- **Tap once** on radar or navigation to zoom in one step. After the closest
+  setting, the next tap goes to the widest view. The clock ignores short taps.
+  The two ranges are saved independently. Use **+ / −** on the selected
+  preview to zoom either way without switching apps.
+- Navigation uses 5, 10, 20, 40, 80, 160 or 320 NM (default 40). The inner
+  arc is half range. The magenta line shows remaining distance along the
+  desired track, capped at the outer arc. The diamond marks the distance
+  when it fits ahead of the aircraft, not an actual GPS bearing.
+- **App settings** holds the location, time, weather and simulator options.
+  **System & updates** holds device information, diagnostics and maintenance.
 - **Auto-switch** moves the clock to navigation when a new simulator stream
   starts. It leaves radar alone. The return timer counts seconds from the last
   packet and applies only to automatic entry. Set `0` to stay on navigation.
-- **Flight deck** mirrors heading, groundspeed, altitude and the four light
+- **MSFS navigation** mirrors heading, groundspeed, altitude and the four light
   switches from the same UDP stream on port 4211. Offline badges do not
   indicate the lights' physical state. The AircraftLights host is a shortcut,
   not a relay. For a cube-only demo, run `py Bridge\msfs_bridge.py --demo --no-lights`.
 - **Radar & clock** sets the center, 1–250 NM radius, fixed UTC offset
   (quarter-hour increments) and four-character METAR station. Clear the station
   to use Open-Meteo at the radar center. Select **Save settings** for these
-  fields and the automation settings. Check **Time sync** and **Live services**
-  if internet data is missing.
+  fields and the automation settings. Check **Time sync** and the app status
+  lines if internet data is missing.
+
+## Radar map and zoom
+
+The north-up map is centered on the saved coordinates, not a GPS fix. **+**
+zooms in and **−** zooms out. Zoom changes the saved range and traffic query
+immediately, even from a preview. The outer circle is the selected radius.
+Targets come from adsb.fi; the animated sweep is visual, not a sensor. Up to
+48 aircraft are plotted with collision-aware labels for up to four aircraft.
+Blips disappear after 20 seconds without fresh data.
+
+At `25.4052, 55.5136`, nine simplified basemaps (1, 2, 5, 10, 20, 40, 80,
+160 and 250 NM) are built into the cube. No phone or PC is needed for those
+maps. For a custom center or range, open the radar preview in an online browser
+to load a map. The browser requests map tiles for that area from OpenFreeMap,
+then sends a 10 KB raster to the cube. It stays in RAM until restart or a
+center/range change. If tiles cannot load, the scope says **NO MAP** and
+traffic continues independently. Reload the dashboard to retry. Polar areas
+outside ±85° are unsupported by the map. Not for real navigation.
+
+Map attribution: [OpenFreeMap](https://openfreemap.org/) ·
+© [OpenMapTiles](https://openmaptiles.org/) · data ©
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
 
 ## Manual firmware update
 
 1. Open **System & updates → Manual update (.bin)** or
    [aerocube.local/update](http://aerocube.local/update). On the setup or
    recovery hotspot, use [192.168.4.1/update](http://192.168.4.1/update).
-   Sign in as `admin` with the current hotspot key when on a hotspot.
+   Sign in as `admin` with the device key on the LAN or the current hotspot
+   key on a hotspot. Hotspot diagnostics also require this login.
    Use a full browser if a captive portal cannot select a file.
 2. Verify the device, running version, target slot and capacity. **Any OTA
    write can destroy the other slot's contents, even if the update fails.**
@@ -73,6 +120,16 @@ samples the hardware again. Check flash size, partition offsets and capacities,
 free heap, PSRAM, reset cause, early faults and touch reading against baseline.
 A framebuffer is not proof of a working TFT. Recovery deliberately skips the
 TFT and touch sensor, so their readings are unavailable there.
+
+**Testing the top sensor:** On the home network select **Test touch**. The
+live panel shows GPIO 32, the idle baseline, trigger, current reading, recent
+low and counts since boot. Touch the top for a second and release. The reading
+should fall, the panel should show **Pressed**, and **Holds** should increment
+once. A short tap increments **Taps**, even when the clock is active. If the
+reading falls but not enough, choose **High** (1.5% drop instead of 4%).
+Choose **Low** (9%) for unwanted triggers. Sensitivity saves immediately and
+does not affect recovery pairing. If the reading stays flat, restart with
+the top untouched and check the board revision and sensor pin.
 
 **If you can sign in:** Open **Manual update → Reboot to recovery**.
 Join **AeroCube-Recovery** with the device key and open

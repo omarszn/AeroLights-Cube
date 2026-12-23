@@ -20,8 +20,8 @@ TaskHandle_t worker = nullptr;
 std::atomic<bool> done(false);
 std::atomic<int> progress(0);
 Job current = IDLE, pending = IDLE;
-uint32_t nextRadar = 0, nextWeather = 0;
-String radarStatus = "Idle", weatherStatus = "Idle";
+uint32_t nextWeather = 0;
+String weatherStatus = "Idle";
 bool installing() { return pending == INSTALL || current == INSTALL; }
 bool updateBusy() { return pending != IDLE || current == CHECK || current == INSTALL || webBusy || ideBusy; }
 
@@ -242,10 +242,10 @@ void serviceWorker() {
     launch(pending);
     pending = IDLE;
   } else if (WiFi.status() == WL_CONNECTED && timeReady()) {
-    if (activeApp == RADAR && (!nextRadar || due(nextRadar))) {
+    if (viewing(RADAR) && (!nextRadar || due(nextRadar))) {
       nextRadar = now + 5000;
       launch(TRAFFIC);
-    } else if (activeApp == CLOCK_APP && (!nextWeather || due(nextWeather))) {
+    } else if (viewing(CLOCK_APP) && (!nextWeather || due(nextWeather))) {
       launch(METAR);
     }
   }
