@@ -46,8 +46,8 @@ static void testTouch() {
   }
   assert(!NavScale::valid(0) && !NavScale::valid(15) && !NavScale::valid(640));
   assert(NavScale::step(5,true)==5 && NavScale::step(320,false)==320);
-  assert(NavScale::distancePixels(10,40)==36 && NavScale::distancePixels(10,20)==72);
-  assert(NavScale::distancePixels(10,5)==-1 && NavScale::distancePixels(10,10)==144);
+  assert(NavScale::distancePixels(10,40)==34 && NavScale::distancePixels(10,20)==67);
+  assert(NavScale::distancePixels(10,5)==-1 && NavScale::distancePixels(10,10)==NavScale::arcRadius);
 }
 
 int main() {

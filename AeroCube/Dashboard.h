@@ -187,9 +187,10 @@ void sendPreview() {
   previewApp=uint8_t(app);
   previewAt=millis();
   bool sample=previewApp==ND && !live() && server.arg("sample")=="1";
-  // Always repaint before transmission: the same buffer holds the private
-  // startup key before the first app frame. No second 57.6 KB allocation.
-  paintScreen(previewApp,sample);
+  // Reuse the frame just shown on the panel instead of rendering it twice.
+  // Anything else is repainted: the same buffer holds the private startup
+  // key before the first app frame. No second 57.6 KB allocation.
+  if (sample || previewApp != activeApp || shownApp != activeApp) paintScreen(previewApp,sample);
   server.sendHeader("Cache-Control","no-store");
   server.sendHeader("X-Sample",sample?"1":"0");
   server.setContentLength(240*240);
