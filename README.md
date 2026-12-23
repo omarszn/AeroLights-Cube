@@ -1,137 +1,137 @@
-# AircraftLights - MSFS 2024
+# AeroLights & Cube
 
-ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live SimConnect → UDP sync, on-device web dashboard, and first-boot Wi‑Fi setup.
+One MSFS 2024 SimConnect connection, two independent ESP32 devices. The bridge
+samples the simulator at a target of 20 Hz and sends a separate UDP payload to
+each device. Neither board needs the other to boot, configure Wi-Fi, update,
+or operate. Both can be used alone.
 
-Wall-projected **nav / strobe / beacon** LEDs behind your monitor, driven from USB power through a ULN2803A (CJMCU-2803).
+This project preserves the Git history of
+[AircraftLights-MSFS24](https://github.com/omarszn/AircraftLights-MSFS24).
+It has its own releases. For simulation and hobby use only, not navigation.
 
-**As seen on Reddit:** [Wired up real nav, beacon, and strobe lights behind the monitor](https://www.reddit.com/r/MicrosoftFlightSim/comments/1ygvvf2/wired_up_real_nav_beacon_and_strobe_lights_behind/) (`r/MicrosoftFlightSim`)
+## Install each board separately
 
-![AircraftLights on-device dashboard](docs/dashboard-ui.png)
+Download the application images from the [combined releases](https://github.com/omarszn/AeroLights-Cube/releases/latest).
+The supplied profiles are for 8 MB boards with two compatible OTA application
+slots. Check the board, flash size, partition layout and recovery options first.
+Never upload a merged, bootloader, partition or other device's binary.
 
-*Live web dashboard: LED monitor, cockpit switches, strobe timing, and per-channel brightness.*
+**AircraftLights · ESP32-S3**
 
----
+1. Use `AircraftLights-ESP32S3.bin`. On an existing AircraftLights installation
+   use Settings → Manual `.bin` upload for the initial switch to this project.
+   The original firmware cannot discover releases in the new repository.
+2. For first setup join `AircraftLights-Setup` and open [4.3.2.1](http://4.3.2.1/).
+   Select a 2.4 GHz network. Existing lighting and Wi-Fi preferences use the
+   same NVS keys as before; don't erase flash when migrating.
+3. Open [aircraftlights.local](http://aircraftlights.local/), select **MSFS 2024 UDP Auto**
+   and configure brightness and timing. Online updates remain opt-in: turn
+   **Local only** off in Settings to enable GitHub checks.
 
-## Disclaimer - proceed at your own risk
+See the [lighting dashboard manual](DASHBOARD_MANUAL.md) and
+[hardware guide](MSFS2024_Aircraft_Lighting_Build_Guide.pdf). The wiring guide
+predates the combined bridge; use the commands below for this project. Verify
+power limits and wiring before connecting LEDs. Incorrect wiring or excessive
+current can cause overheating, fire or hardware damage.
 
-This project is **educational / hobbyist** only. Building it involves soldering (including bridging ESP32 IN-OUT pads), high-power LEDs, and USB current draw. That can cause shorts, overheating, fire, or damage to your PC / USB ports / hardware.
+**AeroCube · GeekMagic SmallTV Pro, classic ESP32**
 
-**The author assumes no responsibility or liability** for injury, property damage, fire, hardware loss, or any other damages from using or assembling this project. By building or using it, you accept full responsibility and proceed **entirely at your own risk**.
+1. Use `AeroCube-ESP32.bin`. An existing AeroCube installation can migrate
+   using `/update`. A stock unit's USB-C may be power-only. Confirm that the
+   factory updater accepts third-party applications and that the slots are
+   compatible before trying it. Otherwise use a board-specific 3.3 V UART
+   installation procedure. Back up stock firmware and plan recovery first.
+2. Leave the top untouched during startup. Join `AeroCube-Setup` with the
+   displayed key and open [192.168.4.1](http://192.168.4.1/). Select the same
+   home LAN as the PC. The portal returns after a failed 15-second join.
+3. Visit [aerocube.local](http://aerocube.local/) as `admin` with the startup
+   key. Tap to cycle ND → ADS-B radar → clock. Hold 0.8 seconds to step
+   brightness. The last manual app is the startup default. A new simulator
+   stream can switch the clock to ND. Only automatic ND entry returns to the
+   clock after packet loss (default 30 seconds; set 0 to disable return).
+4. Set radar coordinates/radius, UTC offset, and ICAO station in the cube's
+   own dashboard. Defaults: 25.4052, 55.5136, 40 NM, UTC+4 and OMSJ.
+   [adsb.fi](https://opendata.adsb.fi/) refreshes every five seconds while
+   the radar is visible. Weather is from [AviationWeather](https://aviationweather.gov/)
+   or, with a blank ICAO, [Open-Meteo](https://open-meteo.com/) at the radar
+   center. The clock and radar don't need the PC. Internet time is required
+   for HTTPS services.
 
-Full wording: [`MSFS2024_Aircraft_Lighting_Build_Guide.pdf`](MSFS2024_Aircraft_Lighting_Build_Guide.pdf).
+## Distinct network addresses
 
-License: MIT (software provided **AS IS**, without warranty).
+Both boards use DHCP with their own MAC addresses. The setup IPs above are
+only for provisioning. For stable LAN addresses, make two separate DHCP
+reservations in your router, e.g. `192.168.0.101` for the lights and
+`192.168.0.102` for the cube if available on your subnet. The firmware does
+not hardcode these addresses. Verify each board's actual IP on its dashboard.
 
----
+Keep the devices on a trusted LAN. HTTP and UDP are not encrypted. Do not
+port-forward either dashboard, ArduinoOTA or the UDP listeners. Avoid guest
+network client isolation. The cube's AircraftLights host setting is a dashboard
+shortcut, not a shared configuration store or a relay.
 
-## What’s in this repo
+## Bridge
 
-| Path | Role |
-|------|------|
-| `AircraftLights.ino` | ESP32-S3 firmware (PWM lights, captive Wi‑Fi portal, web UI, OTA) |
-| [`msfs_lights_bridge.py`](msfs_lights_bridge.py) | MSFS 2024 SimConnect → UDP bridge (runs on the sim PC) |
-| [`DASHBOARD_MANUAL.md`](DASHBOARD_MANUAL.md) | Dashboard & Settings control reference (every button / slider) |
-| [`docs/dashboard-ui.png`](docs/dashboard-ui.png) | Screenshot of the on-device dashboard |
-| [`MSFS2024_Aircraft_Lighting_Build_Guide.pdf`](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) | Full hardware build guide ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)) |
-| `.github/workflows/firmware-ota.yml` | CI build to GitHub Release for over-the-air updates |
-
----
-
-## Quick start (software)
-
-1. **Flash** `AircraftLights.ino` with Arduino IDE  
-   - Board: **ESP32S3 Dev Module** (USB CDC On Boot as needed)  
-   - Use the **COM** USB-C port on the YD-ESP32-S3  
-2. On first boot (or hold **BOOT** ~2s at reset), join Wi‑Fi **`AircraftLights-Setup`** (open)  
-3. Open **`http://4.3.2.1/`**, scan, save your **2.4 GHz** home network  
-4. Dashboard: **`http://aircraftlights.local/`** (or the IP shown after connect)  
-5. On the sim PC: run [`msfs_lights_bridge.py`](msfs_lights_bridge.py) (see below), set dashboard to **MSFS 2024 UDP Auto** (UDP **4210**)
-
-Wi-Fi credentials are stored in NVS via the setup portal (**not** hardcoded in the sketch).
-
-**UI help:** see **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)** for what each control does.
-
----
-
-## Hardware summary (from the build guide)
-
-**Stack:** YD-ESP32-S3 → 44-pin breakout → CJMCU-2803 (ULN2803A) → 5× 3W star LEDs + 2W series resistors + 1000 µF bulk cap on 5Vin/GND.
-
-**Common-anode:** all LED `+` on the +5V bus (USB via bridged IN-OUT). Each LED `-` → resistor → ULN output. ESP32 GPIOs drive ULN inputs (active-low sink).
-
-| Light | GPIO | ULN | Resistor |
-|-------|------|-----|----------|
-| Left red nav | 4 | 4B→4C | 6.8 Ω 2W |
-| Right green nav | 5 | 2B→2C | 4.7 Ω 2W |
-| Left white strobe | 6 | 1B→1C | 4.7 Ω 2W |
-| Right white strobe | 7 | 3B→3C | 4.7 Ω 2W |
-| Top red beacon | 8 | 5B→5C | 6.8 Ω 2W |
-
-**Critical checks before power:**
-
-- Cap polarity: stripe = **GND**  
-- Shared GND: ESP32 ↔ ULN ↔ cap  
-- After bridging **IN-OUT**, never also feed external 5V into 5Vin  
-- Keep the **USB current safety cap** ≤ ~85% (lower if ports brown out)
-
-Assembly steps, silkscreen offsets, and troubleshooting → **PDF**.
-
----
-
-## Firmware features
-
-- Manual simulation + **MSFS UDP Auto** (nav / beacon / strobe)  
-- Flight-phase presets and an aircraft blink-rate library (dropdown) 
-- Brightness per channel + USB current safety slider  
-- Adjustable live-preview delay (default **0 ms**) in Settings  
-- Captive setup portal + **ArduinoOTA** / web `/update` + optional **GitHub Releases** OTA (`GH_OWNER` / `GH_REPO` in the sketch)  
-- **Local only** update mode by default (air-gapped until you opt in)
-
----
-
-## SimConnect bridge (MSFS 2024 → ESP32)
-
-The ESP does **not** talk to MSFS directly. A small Python script on the **sim PC** reads cockpit light switches via SimConnect and sends UDP to the board.
-
-**Packet format** (port **4210**): `NAV=0|1 BCN=0|1 STR=0|1 ACFT=<library-id>`
-
-Library ids include type-specific entries (`b737`, `a320`, `e170`, `c172`, …) plus family fallbacks (`boeing`, `airbus`, …). The bridge maps MSFS `TITLE` / ATC type/model to the closest id. In **MSFS 2024 UDP Auto**, the dashboard locks strobe timing to that entry (brightness/power stay editable). Manual mode uses the same library via the **Aircraft blink library** dropdown.
-
-### Requirements
-
-- ESP and PC on the **same LAN** (PC may be Ethernet; ESP on 2.4 GHz Wi‑Fi is fine)
-- Board IP from **Settings → Wi‑Fi → Board IP** (prefer IP over `.local` on Windows)
-- Dashboard mode: **MSFS 2024 UDP Auto** (Manual mode ignores UDP)
-
-### Install & run (Windows)
+On the Windows simulator PC, stop the old bridge scripts. Use 64-bit Python
+3.9+ and run the following from the repository root:
 
 ```powershell
-py -m pip install SimConnect
-py msfs_lights_bridge.py 192.168.0.101
+py -m pip install SimConnect==0.4.26
+py Bridge\msfs_bridge.py --debug
 ```
 
-Replace `192.168.0.101` with your Board IP. You can also set `AIRCRAFTLIGHTS_IP` or edit `DEFAULT_ESP_HOST` in the script.
+- `aircraftlights.local:4210`: `NAV=1 BCN=0 STR=1 ACFT=b737` retains the
+  existing switch parser and aircraft-specific blink patterns.
+- `aerocube.local:4211`: JSON with `hdg`, `sel`, `dtk` (degrees), `wpt`,
+  `dist` (NM), `gs` (kt), `alt` (ft), `nav`, `beacon`, `strobe` and `taxi`.
+  The lights rig has no physical taxi channel. `--lights-format csv` is
+  only for alternative receivers expecting four numeric bits.
 
-Optional **debug** (prints raw SimConnect values on change + every 2s):
+Each destination resolves independently. If both resolve to the same IP,
+the bridge pauses delivery and warns until corrected. Override mDNS with
+your actual IPs or set `AIRCRAFTLIGHTS_IP` and `AEROCUBE_IP`:
 
 ```powershell
-py msfs_lights_bridge.py 192.168.0.101 --debug
+py Bridge\msfs_bridge.py --lights-host 192.168.0.101 --cube-host 192.168.0.102
 ```
 
-The bridge prints **Waiting for MSFS 2024...** once until the sim is ready, then **Connected** / **Bridge running**. Start the script anytime; load into a flight when ready. Ctrl+C stops it.
+`--no-aerocube` sends lights only; `--no-lights` sends cube only. Permanent
+defaults are `ENABLE_AIRCRAFT_LIGHTS` and `ENABLE_AEROCUBE` in the script.
+`--demo` sends synthetic telemetry to the enabled devices without MSFS.
+Use `--demo --no-lights` if you don't want physical lights to flash.
 
-If MSFS quits, the script waits and reconnects automatically.
+## Build and verify
 
-Hardware / wiring detail: [build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) (section 6).
+Use ESP32 Arduino core 3.3.12, ArduinoJson 7.4.2 and TFT_eSPI 2.5.43.
+The shared `libraries/AeroLightsOTA` library is part of this checkout. For
+Arduino IDE, add it to your sketchbook's `libraries` directory (keep it
+in sync when updating). The CLI commands below use this checkout directly.
+Keep the cube's `build_opt.h` alongside its sketch: it configures the separately
+compiled TFT library. Adjust backlight, touch and rotation in `AeroCube.ino`.
 
----
+```powershell
+py -m unittest discover -s Bridge -v
+py tools\check_release.py
+$index = 'https://espressif.github.io/arduino-esp32/package_esp32_index.json'
+arduino-cli core update-index --additional-urls $index
+arduino-cli core install esp32:esp32@3.3.12 --additional-urls $index
+arduino-cli lib install "ArduinoJson@7.4.2" "TFT_eSPI@2.5.43"
+arduino-cli compile --libraries .\libraries --fqbn "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc" --output-dir build\lights AircraftLights
+arduino-cli compile --libraries .\libraries --fqbn "esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB" --output-dir build\cube AeroCube
+```
 
-## Docs
+## Release channel
 
-- **This README**: overview and safe quick path  
-- **[msfs_lights_bridge.py](msfs_lights_bridge.py)**: SimConnect UDP bridge for MSFS 2024  
-- **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)**: description of every button and slider  
-- **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)**: BOM, wiring, assembly, bridge notes ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
-- **[Reddit](https://www.reddit.com/r/MicrosoftFlightSim/comments/1ygvvf2/wired_up_real_nav_beacon_and_strobe_lights_behind/)**: as seen on `r/MicrosoftFlightSim`  
+Both sketches use `libraries/AeroLightsOTA/src/AeroLightsOTA.h`. The only
+release API is `https://api.github.com/repos/omarszn/AeroLights-Cube/releases/latest`.
+Each board accepts only a newer numeric version, its exact filename and
+repository/tag URL, a fitting OTA slot, and a matching GitHub SHA-256 digest.
+Missing or incorrect assets fail closed. Neither board updates the other.
 
-*Proceed at your own risk.*
+Pushes to `main` run tests and build both images without publishing a release.
+The workflow checks the chip ID, embedded API URL and expected filename
+in each compiled image. To publish, set `FW_VERSION` and the library's
+`version` in `library.properties` together, then push a matching `vX.Y.Z`
+tag on the tested commit. Both images are published in a single release.
+The first combined version is `v2.0.0`. Until a public release exists,
+GitHub may return HTTP 404. Subsequent checks require a newer version.

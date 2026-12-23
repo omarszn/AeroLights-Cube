@@ -50,7 +50,7 @@ Top-down plane preview of the five channels. Glows and % labels follow the same 
 
 | Button | What it does |
 |--------|----------------|
-| **MSFS 2024 UDP Auto** | Lights follow UDP from [`msfs_lights_bridge.py`](msfs_lights_bridge.py) (`NAV` / `BCN` / `STR`). The bridge also detects the aircraft and sends `ACFT=…` so strobe timing auto-matches (Boeing / Airbus / …). **Strobe Sync & Flash Timing** is locked gray; brightness/power stay editable. |
+| **MSFS 2024 UDP Auto** | Lights follow UDP from [`Bridge/msfs_bridge.py`](Bridge/msfs_bridge.py) (`NAV` / `BCN` / `STR`). The bridge also detects the aircraft and sends `ACFT=…` so strobe timing auto-matches (Boeing / Airbus / …). **Strobe Sync & Flash Timing** is locked gray; brightness/power stay editable. |
 | **Simulation / Manual** | You control NAV / BEACON / STROBES and all timing presets from the browser. UDP is ignored while this mode is active. |
 
 ### Light master toggles
@@ -166,12 +166,12 @@ Use a matching partition scheme (e.g. **8M with SPIFFS / 3MB APP**) when buildin
 ## MSFS bridge (sim PC)
 
 1. Note **Board IP** under Settings → Wi‑Fi.  
-2. On the Windows sim PC: `py -m pip install SimConnect`  
-3. Run: `py msfs_lights_bridge.py <Board-IP>` (add `--debug` to print raw MSFS values)  
+2. On the Windows sim PC: `py -m pip install SimConnect==0.4.26`
+3. From the project root run `py Bridge/msfs_bridge.py --lights-host <Board-IP>` (add `--debug` to print outgoing telemetry).
 4. Select **MSFS 2024 UDP Auto** on the dashboard.  
 5. Load a flight; the script waits until MSFS is ready, then syncs light switches.
 
-Details: [README – SimConnect bridge](README.md#simconnect-bridge-msfs-2024--esp32) and [`msfs_lights_bridge.py`](msfs_lights_bridge.py).
+Details: [README – SimConnect bridge](README.md#bridge) and [`Bridge/msfs_bridge.py`](Bridge/msfs_bridge.py).
 
 ---
 
@@ -179,7 +179,7 @@ Details: [README – SimConnect bridge](README.md#simconnect-bridge-msfs-2024--e
 
 - [README](README.md): overview and quick start  
 - [Dashboard & Settings Manual](DASHBOARD_MANUAL.md): every button and slider on the config UI  
-- [msfs_lights_bridge.py](msfs_lights_bridge.py): MSFS 2024 SimConnect → UDP bridge  
+- [Bridge/msfs_bridge.py](Bridge/msfs_bridge.py): shared MSFS 2024 SimConnect → UDP bridge
 - [Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf): hardware, wiring, SimConnect bridge ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
 
 *Proceed at your own risk. See the README disclaimer.*

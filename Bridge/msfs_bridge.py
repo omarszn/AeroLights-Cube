@@ -1,0 +1,299 @@
+"""Windows MSFS 2024 -> AircraftLights and AeroCube using a single SimConnect session."""
+
+import argparse
+import ctypes as ct
+import json
+import math
+import os
+import socket
+import struct
+import threading
+import time
+from contextlib import contextmanager
+
+
+ENABLE_AIRCRAFT_LIGHTS = True
+ENABLE_AEROCUBE = True
+AIRCRAFT_LIGHTS_HOST = "aircraftlights.local"
+AEROCUBE_HOST = "aerocube.local"
+LIGHTS_PORT = 4210
+CUBE_PORT = 4211
+LIGHTS_FORMAT = "aircraftlights"  # "csv" only for a different four-bit receiver
+POLL_HZ = 20
+
+# First match wins. Keep the identifiers in sync with the AircraftLights library.
+ACFT_RULES = [
+    ("b737", ("737", "b737", "bbj", "max ")),
+    ("b747", ("747", "b747")),
+    ("b757", ("757", "b757")),
+    ("b767", ("767", "b767")),
+    ("b777", ("777", "b777")),
+    ("b787", ("787", "b787", "dreamliner")),
+    ("a220", ("a220", "a22", "cs100", "cs300", "bombardier cseries")),
+    ("a320", ("a318", "a319", "a320", "a321")),
+    ("a330", ("a330",)),
+    ("a350", ("a350",)),
+    ("a380", ("a380",)),
+    ("e170", ("embraer e", "e170", "e175", "e190", "e195", "ejet", "e-jet")),
+    ("crj", ("crj", "canadair", "bombardier crj")),
+    ("dash8", ("dash 8", "dash8", "q400", "dhc-8", "dhc8")),
+    ("atr", ("atr 42", "atr 72", "atr42", "atr72", "atr-")),
+    ("md80", ("md-80", "md-81", "md-82", "md-83", "md-87", "md-88", "md-90",
+              "md80", "md90", "boeing md")),
+    ("citation", ("citation", "cj1", "cj2", "cj3", "cj4", "latitude", "longitude", "mustang")),
+    ("learjet", ("learjet", "lear jet", "lear 45", "lear 60", "lear 75")),
+    ("gulfstrm", ("gulfstream", "g650", "g700", "g500", "g550", "g280")),
+    ("challeng", ("challenger", "global 5", "global 6", "global 7", "global express")),
+    ("bizjet", ("falcon", "hawker", "premier", "phenom 300", "phenom", "bizjet")),
+    ("c172", ("c172", "skyhawk", "cessna 172")),
+    ("c208", ("c208", "caravan", "grand caravan", "skylan")),
+    ("sr22", ("sr20", "sr22", "cirrus")),
+    ("da40", ("da40", "da42", "da62", "diamond")),
+    ("piper", ("piper", "cherokee", "archer", "warrior", "seneca", "saratoga")),
+    ("cessna", ("cessna", "c152", "c182", "bonanza", "ga ")),
+    ("airbus", ("airbus",)),
+    ("embraer", ("embraer",)),
+    ("boeing", ("boeing",)),
+]
+
+# One fixed-width definition instead of sequential blocking AircraftRequests.
+# SimConnect converts angles to the requested degrees before returning them.
+FLOAT64, STRING64, STRING256 = 4, 7, 9
+FIELDS = (
+    ("PLANE_HEADING_DEGREES_MAGNETIC", "Degrees", FLOAT64),
+    ("AUTOPILOT_HEADING_LOCK_DIR", "Degrees", FLOAT64),
+    ("GPS_WP_DESIRED_TRACK", "Degrees", FLOAT64),
+    ("GPS_WP_DISTANCE", "Meters", FLOAT64),
+    ("GROUND_VELOCITY", "Knots", FLOAT64),
+    ("INDICATED_ALTITUDE", "Feet", FLOAT64),
+    ("LIGHT_NAV", "Bool", FLOAT64),
+    ("LIGHT_BEACON", "Bool", FLOAT64),
+    ("LIGHT_STROBE", "Bool", FLOAT64),
+    ("LIGHT_TAXI", "Bool", FLOAT64),
+    ("GPS_WP_NEXT_ID", None, STRING64),
+    ("TITLE", None, STRING256),
+    ("ATC_TYPE", None, STRING64),
+    ("ATC_MODEL", None, STRING64),
+)
+FORMATS = {FLOAT64: "d", STRING64: "64s", STRING256: "256s"}
+SAMPLE = struct.Struct("<" + "".join(FORMATS[kind] for _, _, kind in FIELDS))
+DATA_HEADER = struct.Struct("<10I")
+EXCEPTION, QUIT, DATA_BY_TYPE = 1, 3, 9
+REQUEST_ID = DEFINITION_ID = 1
+LIGHT_KEYS = ("nav", "beacon", "strobe", "taxi")
+
+
+def text(raw):
+    return raw.split(b"\0", 1)[0].decode("ascii", errors="ignore").strip()
+
+
+def preset_for(identity):
+    description = " ".join(text(field) for field in identity).lower()
+    for preset, keywords in ACFT_RULES:
+        if any(keyword in description for keyword in keywords):
+            return preset
+    return "boeing"
+
+
+def telemetry(sample):
+    hdg, selected, track, meters, speed, altitude = sample[:6]
+    if not all(math.isfinite(n) for n in sample[:10]):
+        raise ValueError("Non-finite simulator value")
+    packet = {
+        "hdg": round(hdg % 360, 2) % 360,
+        "sel": round(selected % 360, 2) % 360,
+        "dtk": round(track % 360, 2) % 360,
+        "wpt": "".join(c for c in text(sample[10]) if c.isprintable())[:10],
+        "dist": round(max(0, meters) / 1852, 2),
+        "gs": max(0, round(speed)),
+        "alt": round(altitude),
+    }
+    packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
+    return packet
+
+
+def encode(packet, preset, light_format):
+    cube = json.dumps(packet, separators=(",", ":"), allow_nan=False).encode("ascii")
+    if light_format == "csv":
+        lights = ",".join(str(packet[key]) for key in LIGHT_KEYS)
+    else:
+        lights = (f"NAV={packet['nav']} BCN={packet['beacon']} "
+                  f"STR={packet['strobe']} ACFT={preset}")
+    return cube, lights.encode("ascii")
+
+
+@contextmanager
+def simulator():
+    from SimConnect import SimConnect
+
+    sim = SimConnect(auto_connect=False)
+    dll, handle = sim.dll, sim.hSimConnect
+    # SimConnect 0.4.26 leaves this signature empty. Own the dispatch loop
+    # instead of racing the package's normal background thread for replies.
+    dll.GetNextDispatch.argtypes = [ct.c_void_p, ct.POINTER(ct.c_void_p), ct.POINTER(ct.c_uint32)]
+    dll.GetNextDispatch.restype = ct.c_long
+    dll.Open(ct.byref(handle), b"AeroLights & Cube", None, 0, None, 0)
+    try:
+        for key, unit, kind in FIELDS:
+            name = key.replace("_", " ").encode("ascii")
+            dll.AddToDataDefinition(handle, DEFINITION_ID, name, unit.encode() if unit else None,
+                                    kind, 0.0, 0xFFFFFFFF)
+        yield sim
+    finally:
+        dll.Close(handle)
+
+
+def read_sample(sim):
+    dll, handle = sim.dll, sim.hSimConnect
+    dll.RequestDataOnSimObjectType(handle, REQUEST_ID, DEFINITION_ID, 0, 0)
+    pointer, length = ct.c_void_p(), ct.c_uint32()
+    latest = None
+    deadline = time.monotonic() + 0.045
+    while True:
+        hr = dll.GetNextDispatch(handle, ct.byref(pointer), ct.byref(length))
+        if hr != 0:
+            if latest is not None or time.monotonic() >= deadline:
+                return latest
+            time.sleep(0.001)
+            continue
+        if length.value < 12 or not pointer.value:
+            continue
+        data = ct.string_at(pointer, length.value)
+        kind = struct.unpack_from("<I", data, 8)[0]
+        if kind == QUIT:
+            raise ConnectionError("MSFS exited")
+        if kind == EXCEPTION:
+            code, send_id, index = struct.unpack_from("<3I", data, 12)
+            raise ConnectionError(f"SimConnect exception {code}, send {send_id}, index {index}")
+        if kind == DATA_BY_TYPE and len(data) >= DATA_HEADER.size + SAMPLE.size:
+            header = DATA_HEADER.unpack_from(data)
+            if header[3] == REQUEST_ID and header[5] == DEFINITION_ID and header[9] == len(FIELDS):
+                latest = SAMPLE.unpack_from(data, DATA_HEADER.size)
+
+
+def demo_sample(t):
+    return ((226 + t * 4) % 360, 245, 233, 1852 * (18 - (t / 20) % 18),
+            265, 12400, 1, 1, int(t / 3) % 2, int(t / 7) % 2,
+            b"OMDB", b"Boeing 737", b"", b"")
+
+
+class Destination:
+    """Resolve off the sampling thread, independently for each device."""
+
+    def __init__(self, host, port):
+        self.host, self.port = host, port
+        self.address = None
+        self.last_warning = -math.inf
+        threading.Thread(target=self.resolve, daemon=True).start()
+
+    def warn(self, message):
+        now = time.monotonic()
+        if now - self.last_warning >= 30:
+            print(f"{self.host}:{self.port}: {message}", flush=True)
+            self.last_warning = now
+
+    def resolve(self):
+        while True:
+            try:
+                address = socket.gethostbyname(self.host), self.port
+                if address != self.address:
+                    print(f"{self.host} -> {address[0]}:{self.port}", flush=True)
+                self.address = address
+                time.sleep(60)
+            except OSError as exc:
+                self.address = None
+                self.warn(f"{exc}; retrying in 5s")
+                time.sleep(5)
+
+
+def dispatch(sock, cube, lights, payloads):
+    # Snapshot both resolutions once so an address change cannot race the check.
+    addresses = [dest.address if dest else None for dest in (cube, lights)]
+    a, b = addresses
+    if a and b and a[0] == b[0]:
+        cube.warn(f"Both devices resolved to {a[0]}. Set distinct IPs; sending paused.")
+        return
+    for dest, address, data in zip((cube, lights), addresses, payloads):
+        if address:
+            try:
+                sock.sendto(data, address)
+            except OSError as exc:
+                dest.warn(exc)
+
+
+def run(args, sim, sock, cube, lights):
+    start = deadline = last_good = time.monotonic()
+    last_log = -math.inf
+    last_bits = last_identity = None
+    preset = "boeing"
+    while True:
+        now = time.monotonic()
+        sample = demo_sample(now - start) if args.demo else read_sample(sim)
+        try:
+            packet = telemetry(sample) if sample is not None else None
+        except ValueError:
+            packet = None
+        if packet is not None:
+            last_good = time.monotonic()
+            if last_identity != sample[11:]:
+                last_identity = sample[11:]
+                preset = preset_for(last_identity)
+                print(f"Aircraft: {text(sample[11]) or 'unknown'} -> {preset}", flush=True)
+            payloads = encode(packet, preset, args.lights_format)
+            dispatch(sock, cube, lights, payloads)
+            bits = tuple(packet[k] for k in LIGHT_KEYS)
+            if args.debug and (bits != last_bits or now - last_log >= 2):
+                print(*(p.decode() for dest, p in zip((cube, lights), payloads) if dest), flush=True)
+                last_log, last_bits = now, bits
+        if time.monotonic() - last_good > 5:
+            raise ConnectionError("No fresh simulator data")
+        deadline += 1 / POLL_HZ
+        delay = deadline - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        else:
+            deadline = time.monotonic()
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cube", "--cube-host", default=os.getenv("AEROCUBE_IP") or AEROCUBE_HOST)
+    parser.add_argument("--lights-host", default=os.getenv("AIRCRAFTLIGHTS_IP") or AIRCRAFT_LIGHTS_HOST)
+    parser.add_argument("--lights", action=argparse.BooleanOptionalAction, default=ENABLE_AIRCRAFT_LIGHTS)
+    parser.add_argument("--aerocube", action=argparse.BooleanOptionalAction, default=ENABLE_AEROCUBE)
+    parser.add_argument("--lights-format", choices=("aircraftlights", "csv"), default=LIGHTS_FORMAT)
+    parser.add_argument("--demo", action="store_true", help="Send synthetic data to enabled devices")
+    parser.add_argument("--debug", "-d", action="store_true")
+    args = parser.parse_args(argv)
+    if not args.lights and not args.aerocube:
+        parser.error("Enable at least one device")
+    if args.lights and args.aerocube and args.cube.lower() == args.lights_host.lower():
+        parser.error("AircraftLights and AeroCube need distinct hosts")
+    return args
+
+
+def main():
+    args = parse_args()
+    cube = Destination(args.cube, CUBE_PORT) if args.aerocube else None
+    lights = Destination(args.lights_host, LIGHTS_PORT) if args.lights else None
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        if args.demo:
+            print("DEMO: transmitting simulated data", flush=True)
+            return run(args, None, sock, cube, lights)
+        print("Waiting for MSFS 2024...", flush=True)
+        while True:
+            try:
+                with simulator() as sim:
+                    run(args, sim, sock, cube, lights)
+            except ImportError as exc:
+                raise SystemExit("Install with: py -m pip install SimConnect==0.4.26") from exc
+            except OSError as exc:
+                print(f"{exc} — retrying in 2s", flush=True)
+                time.sleep(2)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nBridge stopped.")
