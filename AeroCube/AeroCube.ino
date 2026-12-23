@@ -267,16 +267,20 @@ bool displayPaused() {
   return !displayReady || setupMode || ideBusy || webBusy || rebooting || installing() ||
          millis()-onlineAt < 6500;
 }
-// Fixed frame cadence above the loop's priority, so web requests, touch,
-// UDP and HTTPS results never delay an animation frame.
+// Runs above the loop's priority on the same core, so it must always sleep
+// between frames: a frame that overruns its period would otherwise starve the
+// web server, touch, UDP and HTTPS job handling in loop().
+constexpr uint32_t RENDER_IDLE_MS = 15;
 void renderTask(void *) {
-  TickType_t wake = xTaskGetTickCount();
   for (;;) {
+    const uint32_t started = millis();
+    if (!displayPaused()) {
+      FrameGuard guard;
+      if (!displayPaused()) drawApp();
+    }
     const uint32_t period = activeApp==RADAR ? 40 : activeApp==ND ? 50 : 100;
-    vTaskDelayUntil(&wake,pdMS_TO_TICKS(period));
-    if (displayPaused()) continue;
-    FrameGuard guard;
-    if (!displayPaused()) drawApp();
+    const uint32_t spent = millis()-started;
+    delay(spent+RENDER_IDLE_MS < period ? period-spent : RENDER_IDLE_MS);
   }
 }
 void startRenderer() {

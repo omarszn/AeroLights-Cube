@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.3.0
+# AeroCube dashboard and recovery · v2.3.1
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
