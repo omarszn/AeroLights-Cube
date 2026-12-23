@@ -227,6 +227,25 @@ void dataBlock(const String &s, int x, int y, uint16_t color, int datum = TL_DAT
   label(s,left,y,color);
 }
 
+// Airliner silhouette, nose up, in pixels about the aircraft position.
+constexpr int8_t planeShape[][6] = {
+  {0,-8,-1,-5,1,-5},                         // nose
+  {-1,-5,1,-5,1,6}, {-1,-5,1,6,-1,6},        // fuselage
+  {0,-3,-8,2,0,1}, {0,-3,8,2,0,1},           // wings
+  {0,3,-4,7,0,6}, {0,3,4,7,0,6},             // tailplane
+};
+void airplane(int cx, int cy, float course, float scale, uint16_t color) {
+  const float s=sinf(radians(course))*scale, c=cosf(radians(course))*scale;
+  for (auto &t : planeShape) {
+    int p[6];
+    for (int k=0;k<6;k+=2) {
+      p[k]   = cx+lroundf(t[k]*c - t[k+1]*s);
+      p[k+1] = cy+lroundf(t[k]*s + t[k+1]*c);
+    }
+    gfx.fillTriangle(p[0],p[1],p[2],p[3],p[4],p[5],color);
+  }
+}
+
 void drawRadar() {
   bool fresh = radarTime && millis()-radarTime < 20000;
   sweepScope((frameMs%sweepMs)*(6.28318531f/sweepMs));
@@ -240,10 +259,18 @@ void drawRadar() {
   gfx.drawLine(124,120,128,120,CYAN);
   gfx.drawLine(120,112,120,116,CYAN);
   gfx.drawLine(120,124,120,128,CYAN);
-  dataBlock("ADS-B",15,15,scopeInk(7));
+  String clock = "--:--";
+  if (timeReady()) {
+    const time_t local = frameTime+lroundf(cfg.tz*3600);
+    struct tm t;
+    gmtime_r(&local,&t);
+    char hm[6];
+    snprintf(hm,sizeof(hm),"%02d:%02d",t.tm_hour,t.tm_min);
+    clock = hm;
+  }
+  dataBlock(clock,15,15,scopeInk(7));
   dataBlock(String(cfg.radius)+"NM",225,15,WHITE,TR_DATUM);
-  gfx.fillRect(12,206,62,22,TFT_BLACK);
-  text(mapPixels ? "(c) OSM" : "NO MAP",15,209,DIM);
+  if (!mapPixels) dataBlock("NO MAP",15,211,DIM);
   dataBlock(fresh ? String(radar.count)+" AC" : String("NO FEED"),225,211,fresh?scopeInk(7):AMBER,TR_DATUM);
   if (!fresh || !radar.count) {
     dataBlock(!timeReady() ? "SYNCING TIME" : fresh ? "NO TRAFFIC" : "AWAITING ADS-B",120,84,WHITE,MC_DATUM);
@@ -284,10 +311,13 @@ void drawRadar() {
   }
   for (int i=count-1;i>=0;i--) {
     const Target &p=radar.aircraft[i];
-    float a=radians(p.course);
-    if (p.course>=0) gfx.drawLine(x[i],y[i],x[i]+lroundf(13*sinf(a)),y[i]-lroundf(13*cosf(a)),WHITE);
-    gfx.fillRect(x[i]-3,y[i]-3,7,7,TFT_BLACK);
-    gfx.fillRect(x[i]-2,y[i]-2,5,5,scopeInk(7));
+    if (p.course<0) {
+      gfx.fillRect(x[i]-3,y[i]-3,7,7,TFT_BLACK);
+      gfx.fillRect(x[i]-2,y[i]-2,5,5,scopeInk(7));
+    } else {
+      airplane(x[i],y[i],p.course,1.35f,TFT_BLACK);
+      airplane(x[i],y[i],p.course,1.f,scopeInk(7));
+    }
     gfx.fillRect(x[i],y[i],1,1,WHITE);
   }
 }
