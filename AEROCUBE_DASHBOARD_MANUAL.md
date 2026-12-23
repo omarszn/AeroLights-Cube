@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.4.1
+# AeroCube dashboard and recovery · v2.5.0
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -42,6 +42,21 @@ erase the device key or change the lights. The lights have their own IP and
   comes from, knots in the center) and temperature with humidity. QNH, the
   Zulu time, digital local time with seconds and the date are in the
   center. All text stays 12 pixels from each edge so the bezel cannot hide it.
+- Under the clock preview, **Clock face** chooses one of three faces. It
+  applies immediately and is saved:
+  - **Aviator (square watch)** as described above.
+  - **Pilot (luminous dial)**: digital local time and UTC on top; Wi-Fi
+    signal (dBm), QNH (altitude when MSFS is live), station and a sky-cover
+    icon in the corners; temperature (left) and humidity (right) gauges;
+    an inner compass card with a cyan wind-from marker (heading-up when MSFS
+    is live); temperature, feels-like and wind at the bottom.
+  - **Glass cockpit**: mode (DESK or SIM), Wi-Fi, UTC, local time with
+    seconds, station and sky cover. The tapes show wind direction, temperature
+    and QNH at the desk, and heading, ground speed and altitude in MSFS. The
+    centre shows a wind arrow at the desk or track and next waypoint in MSFS.
+    The bottom rows show weather, the date, signal, free memory and version.
+- Every screen is drawn in 16-bit colour in two halves through a 57.6 KB
+  buffer, which leaves enough memory for HTTPS and updates.
 - **Hold the top for 0.8 seconds** to switch once: clock → navigation →
   radar → clock. A cyan bar fills along the bottom while you hold. Lift
   your finger before the next gesture. Use the dashboard slider for brightness.

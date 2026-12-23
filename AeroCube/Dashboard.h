@@ -150,6 +150,7 @@ void sendStatus() {
   d["navRange"] = cfg.navRange;
   d["radarColor"] = cfg.radarColor;
   d["mapDim"] = cfg.mapDim;
+  d["clockTheme"] = cfg.clockTheme;
   d["map"] = mapPixels != nullptr;
   d["generation"] = mapGeneration;
   d["targets"] = radarTime && millis()-radarTime<20000 ? radar.count : -1;
@@ -191,22 +192,24 @@ void sendPreview() {
   bool sample=previewApp==ND && !live() && server.arg("sample")=="1";
   server.sendHeader("Cache-Control","no-store");
   server.sendHeader("X-Sample",sample?"1":"0");
-  const size_t total=240*240*(frame.getColorDepth()/8);  // RGB332 or big-endian RGB565
-  server.setContentLength(total);
+  server.setContentLength(240*240*2);  // big-endian RGB565
   server.send(200,"application/octet-stream","");
-  // Copy short strips under the frame lock and send them unlocked, so a slow
-  // browser never holds up the panel. Each strip comes from a finished frame.
-  // Anything but a finished frame of this app is repainted: the same buffer
-  // holds the private startup key before the first app frame.
+  // Paint only a ten-row strip under the frame lock and send it unlocked, so
+  // neither painting nor a slow browser holds up the panel. Strips are always
+  // freshly painted: the sprite may hold the private startup key screen.
   static uint8_t strip[4800];
-  for (size_t at=0; at<total; at+=sizeof(strip)) {
+  constexpr int rows = sizeof(strip)/480;
+  for (int row=0; row<240; row+=rows) {
     {
       FrameGuard guard;
-      if (sample || shownApp != previewApp) {
-        paintScreen(previewApp,sample);
-        if (!sample) shownApp = previewApp;
-      }
-      memcpy(strip,static_cast<const uint8_t *>(frame.getPointer())+at,sizeof(strip));
+      frameMs = millis();
+      frameTime = time(nullptr);
+      gfx.top = row/BAND_ROWS*BAND_ROWS;
+      gfx.clip(row,row+rows);
+      paintScreen(previewApp,sample);
+      gfx.unclip();
+      memcpy(strip,static_cast<const uint8_t *>(frame.getPointer())+(row-gfx.top)*480,sizeof(strip));
+      gfx.top = 0;
     }
     if (!server.client().connected()) return;
     server.sendContent(reinterpret_cast<const char *>(strip),sizeof(strip));
@@ -249,6 +252,10 @@ void saveControls() {
   } else if (numberArg("radarColor",0,3,value,true)) {
     cfg.radarColor = uint8_t(value);
     prefs.putUChar("radarColor",cfg.radarColor);
+    dirty = true;
+  } else if (numberArg("clockTheme",0,2,value,true)) {
+    cfg.clockTheme = uint8_t(value);
+    prefs.putUChar("clockTheme",cfg.clockTheme);
     dirty = true;
   } else if (numberArg("mapDim",0,1,value,true)) {
     cfg.mapDim = value == 1;

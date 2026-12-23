@@ -143,6 +143,7 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <small id="mapInfo"></small>
 <small><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · adsb.fi</small>
 </div></div>
+<div id="clockTools" hidden><label>Clock face<select id="clockTheme"><option value="0">Aviator (square watch)</option><option value="1">Pilot (luminous dial)</option><option value="2">Glass cockpit</option></select></label></div>
 <label id="sampleRow" class="row" hidden>Preview sample flight<input id="sample" type="checkbox"></label>
 <button id="apply" class="primary" disabled>Show on cube</button>
 <label><span class="row">Brightness <output id="level"></output></span><input id="brightness" type="range" min="1" max="100" disabled></label>
@@ -204,6 +205,7 @@ function selection(){
  $('sampleRow').hidden=selected!==1||d.live;
  $('zoomTools').hidden=selected===3;
  $('radarTools').hidden=selected!==2;
+ $('clockTools').hidden=selected!==3;
  const nav=selected===1,range=nav?d.navRange:d.radius;
  $('in').disabled=changing||d.installing||range<=(nav?5:1);
  $('out').disabled=changing||d.installing||range>=(nav?320:250);
@@ -235,7 +237,7 @@ async function refreshStatus(){
  if(!device||device.app!==d.app)selected=d.app;
  if(device&&device.radius!==d.radius)$('radius').value=d.radius;
  device=d;
- for(const id of ['radarColor','mapDim'])if(document.activeElement!==$(id))$(id).value=String(Number(d[id]));
+ for(const id of ['radarColor','mapDim','clockTheme'])if(document.activeElement!==$(id))$(id).value=String(Number(d[id]));
  if(d.live)$('sample').checked=false;
  put('link','● Connected');$('link').classList.add('on');
  put('nav',d.live?`HDG ${String(d.hdg).padStart(3,'0')} · ${d.gs} kt · ${d.alt} ft`:'Simulator offline');
@@ -281,6 +283,7 @@ async function poll(){
 }
 $('radarColor').onchange=e=>control({radarColor:e.target.value});
 $('mapDim').onchange=e=>control({mapDim:e.target.value});
+$('clockTheme').onchange=e=>control({clockTheme:e.target.value});
 async function control(body){
  changing=true;selection();
  try{await api('/control',body);await refreshStatus();put('controls','')}catch(e){put('controls',e.message)}
@@ -450,7 +453,7 @@ async function refresh(){
   const d=await api('/api/diagnostics');
   showPad(d);
   put('unit',`v${d.version} · ${d.mode} · ${d.ip}`);
-  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Screen buffer',d.depth===16?'16-bit smooth':d.depth===8?'8-bit (low memory)':'none'],['Free heap',bytes(d.heap)],
+  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Screen buffer',d.depth?'16-bit, two bands':'none'],['Free heap',bytes(d.heap)],
    ['Largest block',bytes(d.largest)],['PSRAM free / total',`${bytes(d.freePsram)} / ${bytes(d.psram)}`],
    ['Reset',d.reset],['Uptime',`${d.uptime} s`],['Startup',d.boot],['Early faults',d.crashes],['Display',d.display],
    ['Touch',d.pin===undefined?'Unavailable':d.sensitivity===undefined?`GPIO ${d.pin} · ${d.touch} / baseline ${d.baseline}`:'Live readings above']]);

@@ -31,7 +31,7 @@ inline void draw(const Face &face, const String &s, int x, int y, uint16_t color
         const uint8_t a=alpha[row*g->w+col];
         const int px=x+g->dx+col;
         if (!a || px<0 || px>=240) continue;
-        frame.drawPixel(px,py,a>=250 ? color : frame.alphaBlend(a,color,frame.readPixel(px,py)));
+        gfx.drawPixel(px,py,a>=250 ? color : gfx.alphaBlend(a,color,gfx.readPixel(px,py)));
       }
     }
     x+=g->advance;
@@ -82,7 +82,7 @@ void label(const String &s, int x, int y, uint16_t color, int datum=TL_DATUM) {
         if (!(rows[row] & (16>>col))) continue;
         int start=col;
         while (col<4 && (rows[row] & (8>>col))) ++col;
-        frame.fillRect(x+start*2,y+row*2,2*(col-start+1),2,color);
+        gfx.fillRect(x+start*2,y+row*2,2*(col-start+1),2,color);
       }
     }
   }
@@ -96,13 +96,13 @@ void digit(int n,int x,int y,int w,int h,int weight,uint16_t ink) {
   auto horizontal=[&](int top) {
     for(int i=0;i<weight;i++) {
       int edge=half+1+abs(i-half);
-      frame.drawFastHLine(x+edge,top+i,w-2*edge,ink);
+      gfx.drawFastHLine(x+edge,top+i,w-2*edge,ink);
     }
   };
   auto vertical=[&](int left,int top,int bottom) {
     for(int i=0;i<weight;i++) {
       int edge=1+abs(i-half);
-      frame.drawLine(left+i,top+edge,left+i,bottom-edge,ink);
+      gfx.drawLine(left+i,top+edge,left+i,bottom-edge,ink);
     }
   };
   if (lit&1) horizontal(y);

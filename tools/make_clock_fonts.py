@@ -13,13 +13,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 FONT_DIR = Path("C:/Windows/Fonts")
-TEXT = " %-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ`"
+TEXT = " %()+-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ[]`"
 DIGITS = "0123456789:-"
 # name, em size in pixels, characters, tabular digits
 FACES = [
     ("big", 40, DIGITS, True),
+    ("large", 28, DIGITS, True),
     ("mid", 20, TEXT, True),
     ("tiny", 15, TEXT, True),
+    ("micro", 12, TEXT, True),
 ]
 SOURCE = {"`": "\u00b0"}  # the firmware writes the degree sign as a backtick
 
