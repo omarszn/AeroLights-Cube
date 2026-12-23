@@ -25,9 +25,14 @@ progress{width:100%}a{color:#58a6ff;text-decoration:none}output{color:var(--gree
 .stage{padding:16px;border-radius:8px;border:1px solid var(--border);background:radial-gradient(ellipse at 50% 48%,#1a2333,#0b0f15);font:14px/1.6 monospace;color:#61dcff}
 .stage .row{margin-top:10px}.drop{padding:32px 12px;text-align:center;border:1px dashed var(--accent);border-radius:10px;cursor:pointer}
 .over{background:#123365}hr{margin:2px 0;border:0;border-top:1px solid var(--border)}
+code,.stage,output{overflow-wrap:anywhere}.warn{color:#ffc76a}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}
+.facts dt{color:var(--muted)}.facts dd{margin:0;text-align:right;overflow-wrap:anywhere}
 [hidden]{display:none!important}@media(max-width:700px){.grid{grid-template-columns:1fr}main,main.narrow{margin:0 auto;padding:12px}}
 </style><script>
 const $=id=>document.getElementById(id);
+const put=(id,s)=>$(id).textContent=s;
+const bytes=n=>n.toLocaleString()+' B';
 async function api(path,body){
  const r=await fetch(path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'X-AeroCube':'1'},body:new URLSearchParams(body)});
  if(!r.ok)throw Error(await r.text()||`HTTP ${r.status}`);
@@ -35,16 +40,41 @@ async function api(path,body){
 }
 </script></head><body>)AC";
 
+static const char PAIR_PAGE[] PROGMEM = R"AC(
+<main class="narrow"><header><h1><span>✈</span> AeroCube · Pair</h1><span class="badge">2 min</span></header>
+<section class="card"><h2>Recover without the display</h2>
+<span class="warn">This temporary network is open. Only proceed in private. Do not enter any passwords here.</span>
+<span>Leave the top untouched. Start pairing and write down the temporary key before touching the cube.</span>
+<button id="pair" class="primary">Start pairing</button>
+<output id="code" class="stage" aria-live="polite">Waiting for request</output>
+<span>Within 30 seconds, press and hold the top for 2 seconds. The cube will restart. Join <b>AeroCube-Recovery</b> using the temporary key and open <b>http://192.168.4.1/</b>.</span>
+<small>Only confirm if you can see your new key. No update or configuration is available on this network.</small></section></main>
+<script>
+$('pair').onclick=async()=>{
+ $('pair').disabled=true;
+ try{put('code','Temporary key: '+(await api('/pair',{})).message)}
+ catch(e){put('code',e.message);$('pair').disabled=false}
+};
+</script></body></html>)AC";
+
 static const char PORTAL_PAGE[] PROGMEM = R"AC(
-<main class="narrow"><header><div><h1><span>✈</span> AeroCube</h1><small>First flight · Wi-Fi setup</small></div><span class="badge">2.4 GHz</span></header>
+<main class="narrow stack"><header><div><h1><span>✈</span> AeroCube</h1><small id="mode">Wi-Fi setup</small></div><span class="badge">2.4 GHz</span></header>
+<section class="card"><h2>Maintenance</h2><span id="reason" class="warn" hidden></span>
+<div class="pair"><a href="/update" class="btn">Manual update</a><a href="/diagnostics" class="btn">Diagnostics</a></div>
+<small>Sign in as admin with the current hotspot key. Use a full browser if the file picker is unavailable.</small></section>
 <form class="card" id="join"><h2>Connect to your network</h2>
 <label>Discovered networks<select id="networks"><option>Scanning…</option></select></label>
 <button id="scan" type="button">Rescan</button>
 <label>Network (SSID)<input id="ssid" name="ssid" required maxlength="32" placeholder="Select above or enter manually"></label>
 <label>Password<input type="password" name="pass" maxlength="63" autocomplete="new-password" placeholder="Leave blank for open networks"></label>
-<button class="primary">Save &amp; Reboot</button><output id="msg"></output>
-<small>Reconnect to your home network, then visit http://aerocube.local/ and sign in as admin with the key on the display.</small></form></main>
+<label id="newKey" hidden>New device key · save for future logins<input id="key" name="key" type="password" autocomplete="new-password" pattern="[a-zA-Z0-9]{10,14}" maxlength="14" placeholder="10–14 letters or digits"></label>
+<button class="primary" id="save" disabled>Save &amp; Reboot</button><output id="msg"></output>
+<small>Reconnect to your home network, then visit http://aerocube.local/ and sign in as admin with your device key.</small></form></main>
 <script>
+api('/portal').then(d=>{
+ if(d.recovery){put('mode','Recovery · 10 minute session');put('reason',d.reason);$('reason').hidden=false}
+ $('newKey').hidden=!d.paired;$('key').required=d.paired;$('save').disabled=false;
+}).catch(e=>put('mode',e.message));
 async function scan(rescan=false){
  $('scan').disabled=true;
  try{
@@ -96,7 +126,7 @@ static const char DASHBOARD_PAGE[] PROGMEM = R"AC(
 <button id="check">Check for Updates</button>
 <button class="primary" id="install" disabled>Install Latest from GitHub</button>
 <progress id="bar" max="100" hidden></progress><output id="update"></output>
-<hr><a class="btn" href="/update">Upload firmware (.bin)</a>
+<hr><div class="pair"><a class="btn" href="/update">Manual update (.bin)</a><a class="btn" href="/diagnostics">Diagnostics</a></div>
 <button class="danger" id="reset">Reset Wi-Fi</button></section>
 <section class="card"><h2>Live services</h2><div class="row"><span class="muted">ADS-B · adsb.fi</span><span id="radar"></span></div>
 <div class="row"><span class="muted">Weather</span><span id="weather"></span></div>
@@ -105,7 +135,6 @@ static const char DASHBOARD_PAGE[] PROGMEM = R"AC(
 <script>
 let first=true,editing=false,updating=false;
 const names=['','MSFS ND ARC','Live ADS-B Radar','Aviation Clock'];
-const put=(id,s)=>$(id).textContent=s;
 function companion(host){$('companion').hidden=!host;$('companion').href='http://'+host+'/'}
 async function poll(){
  try{
@@ -141,7 +170,7 @@ $('settings').onsubmit=async e=>{
  try{await api('/settings',body);put('saved','Settings saved');companion($('lights').value)}catch(err){put('saved',err.message)}
 };
 for(const id of ['check','install','reset'])$(id).onclick=async()=>{
- if(id!=='check'&&!confirm(id==='install'?'Install the latest firmware and reboot?':'Forget Wi-Fi and restart in setup mode?'))return;
+ if(id!=='check'&&!confirm(id==='install'?'Overwrite the other firmware slot, install the latest firmware and reboot?':'Forget Wi-Fi and restart in setup mode?'))return;
  try{const d=await api('/'+id,{});put('update',d.message);if(id==='install')updating=true}
  catch(e){put('update',e.message)}
 };
@@ -149,30 +178,125 @@ poll();
 </script></body></html>)AC";
 
 static const char UPLOAD_PAGE[] PROGMEM = R"AC(
-<main class="narrow"><header><h1><span>✈</span> AeroCube</h1><a href="/">← Dashboard</a></header>
-<section class="card"><h2>Local firmware update</h2>
-<small>Choose the application image for this ESP32. Never use a merged, bootloader or partition image.</small>
+<main><header><div><h1><span>✈</span> AeroCube · Manual update</h1>
+<small>SmallTV Pro · classic ESP32</small></div><a href="/">← Home</a></header>
+<div class="grid"><section class="card"><h2>Application image</h2>
+<span>Use a trusted <b>AeroCube-ESP32.bin</b> or local <b>AeroCube.ino.bin</b>.</span>
+<small>Never rename an unrelated image. Do not use an ESP32-S3, merged, bootloader or partition file.</small>
 <label class="drop" id="drop">Drop a .bin file or browse<input id="file" type="file" accept=".bin"></label>
-<span id="name"></span><progress max="100" value="0" id="progress"></progress>
-<button id="flash" class="primary" disabled>Install &amp; Reboot</button><output id="state"></output></section></main>
+<span id="name"></span><span class="warn">Writing here can erase the previous firmware, even if installation fails.</span>
+<progress max="100" value="0" id="progress"></progress>
+<button id="flash" class="primary" disabled>Install &amp; Reboot</button><output id="state" aria-live="polite"></output></section>
+<div class="stack"><section class="card"><h2>This AeroCube</h2>
+<div class="stage" id="unit">Reading device…</div>
+<dl class="facts"><dt>Running</dt><dd id="running">—</dd><dt>Write target</dt><dd id="slot">—</dd><dt>Capacity</dt><dd id="size">—</dd></dl>
+<a class="btn" href="/diagnostics">Hardware diagnostics</a></section>
+<section class="card"><h2>Recovery</h2>
+<small>The other slot is not a backup. It may contain a different application. Only switch if you know what it contains.</small>
+<button id="check" disabled>Check other slot</button><code id="sha"></code>
+<button id="rollback" class="danger" hidden>Boot other slot</button><hr>
+<button id="recovery" disabled>Reboot to recovery</button><output id="result" aria-live="polite"></output>
+</section></div></div></main>
 <script>
-let bin;
-function select(f){
- bin=f;$('name').textContent=f?`${f.name} · ${f.size} bytes`:'';
- $('flash').disabled=!f||!f.size||!f.name.endsWith('.bin');
+let bin,device,other,busy=false;
+function lock(value){
+ busy=value;
+ for(const id of ['file','check','rollback','recovery'])$(id).disabled=value;
+ $('flash').disabled=value||!bin;
 }
+function select(f){
+ if(busy)return;
+ bin=undefined;put('name',f?`${f.name} · ${bytes(f.size)}`:'');
+ $('progress').value=0;
+ let error='';
+ if(f){
+  if(!['AeroCube-ESP32.bin','AeroCube.ino.bin'].includes(f.name))error='Select the AeroCube application file.';
+  else if(f.size<1024||f.size>device.capacity)error='Image does not fit the available OTA slot.';
+  else bin=f;
+ }
+ put('state',error);$('flash').disabled=!bin;
+}
+lock(true);
+api('/api/diagnostics').then(d=>{
+ device=d;put('unit',`v${d.version} · ${d.mode} · ${d.ip}`);
+ put('running',d.running);put('slot',d.target);put('size',bytes(d.capacity));
+ if(d.recovery)put('recovery','Restart with saved settings');
+ if(d.busy){put('state','Updater busy. Reload this page when finished.');return}
+ lock(false);
+ if(!d.capacity)put('state','No separate OTA slot available.');
+}).catch(e=>put('unit',e.message));
 $('file').onchange=e=>select(e.target.files[0]);
 const drop=$('drop');
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');select(e.dataTransfer.files[0])};
 $('flash').onclick=()=>{
+ if(!bin||busy||!confirm(`Write ${bin.name} to ${device.target}? This can destroy the previous image. Keep power connected.`))return;
  const xhr=new XMLHttpRequest(),data=new FormData();data.append('firmware',bin);
- $('flash').disabled=true;$('state').textContent='Uploading… Do not power off.';
+ lock(true);$('rollback').hidden=true;put('sha','');put('result','');put('state','Uploading… Do not power off.');
  xhr.open('POST','/update');xhr.setRequestHeader('X-AeroCube','1');xhr.setRequestHeader('X-Size',String(bin.size));
- xhr.upload.onprogress=e=>{if(e.lengthComputable)$('progress').value=100*e.loaded/e.total};
- xhr.onload=()=>{$('state').textContent=xhr.responseText;if(xhr.status===200)setTimeout(()=>location.href='/',12000);else $('flash').disabled=false};
- xhr.onerror=()=>{$('state').textContent='Connection lost. Check the display.';$('flash').disabled=false};
+ xhr.upload.onprogress=e=>{if(e.lengthComputable){
+  const p=Math.floor(100*e.loaded/e.total);$('progress').value=p;
+  put('state',p<100?`Sending ${p}% · keep power connected`:'Waiting for device verification…')
+ }};
+ xhr.onload=()=>{
+  put('state',xhr.responseText||`HTTP ${xhr.status}`);
+  if(xhr.status!==200){lock(false);return}
+  $('progress').value=100;
+  if(device.mode==='Local network')setTimeout(()=>location.href='/',15000);
+  else put('state','Installed. Reconnect after reboot and verify the firmware version.');
+ };
+ xhr.onerror=()=>put('state','Connection lost. Wait for the cube to restart, then verify the running version before retrying.');
  xhr.send(data);
 };
+$('check').onclick=async()=>{
+ lock(true);$('rollback').hidden=true;put('result','Checking application…');put('sha','');
+ try{
+  other=await api('/fallback');put('sha',`${other.slot} · image SHA-256: ${other.sha}`);
+  put('result','Image integrity checked. Origin and hardware compatibility are not verified.');
+  $('rollback').hidden=false;
+ }catch(e){put('result',e.message)}
+ finally{lock(false)}
+};
+async function restart(path,prompt,body={}){
+ if(busy||!confirm(prompt))return;
+ lock(true);
+ try{put('result',(await api(path,body)).message)}catch(e){put('result',e.message);lock(false)}
+}
+$('rollback').onclick=()=>restart('/rollback',`Boot ${other.slot}? You may lose access to this dashboard.`,{sha:other.sha});
+$('recovery').onclick=()=>restart('/recovery',device.recovery?'Restart normally?':'Restart into AeroCube-Recovery for 10 minutes? Keep your device key handy.');
+</script></body></html>)AC";
+
+static const char DIAGNOSTICS_PAGE[] PROGMEM = R"AC(
+<main><header><h1><span>✈</span> AeroCube · Diagnostics</h1><div class="row"><a href="/update">Manual update</a><a href="/">Home</a></div></header>
+<div class="grid"><section class="card"><h2>Hardware &amp; startup</h2>
+<div id="unit" class="stage">Reading device…</div><dl id="facts" class="facts"></dl>
+<small>Framebuffer allocation does not confirm that the display or its wiring works. In recovery, display and touch initialization are skipped.</small>
+<button id="refresh">Refresh readings</button><output id="error" aria-live="polite"></output></section>
+<section class="card"><h2>Flash partitions</h2><dl id="slots" class="facts"></dl>
+<div class="stage" id="ota"></div><small>Offsets are hexadecimal. Sizes are bytes. This is the device's current partition layout, not the build profile.</small>
+</section></div></main>
+<script>
+function facts(id,pairs){
+ const el=$(id);el.replaceChildren();
+ for(const [k,v] of pairs){
+  const key=document.createElement('dt'),value=document.createElement('dd');
+  key.textContent=k;value.textContent=v;el.append(key,value);
+ }
+}
+async function refresh(){
+ $('refresh').disabled=true;
+ try{
+  const d=await api('/api/diagnostics');
+  put('unit',`v${d.version} · ${d.mode} · ${d.ip}`);
+  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Free heap',bytes(d.heap)],
+   ['Largest block',bytes(d.largest)],['PSRAM free / total',`${bytes(d.freePsram)} / ${bytes(d.psram)}`],
+   ['Reset',d.reset],['Uptime',`${d.uptime} s`],['Startup',d.boot],['Early faults',d.crashes],['Display',d.display],
+   ['Touch',d.pin===undefined?'Unavailable':`GPIO ${d.pin} · ${d.touch} / baseline ${d.baseline}`]]);
+  facts('slots',d.partitions.map(p=>[p.label,`0x${p.address.toString(16)} · ${bytes(p.size)}`]));
+  put('ota',`Running: ${d.running} · OTA target: ${d.target} · ${bytes(d.capacity)}`);put('error',d.reason);
+ }catch(e){put('error',e.message)}
+ finally{$('refresh').disabled=false}
+}
+$('refresh').onclick=refresh;refresh();
 </script></body></html>)AC";

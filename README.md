@@ -57,6 +57,13 @@ current can cause overheating, fire or hardware damage.
    center. The clock and radar don't need the PC. Internet time is required
    for HTTPS services.
 
+See the [AeroCube dashboard and recovery manual](AEROCUBE_DASHBOARD_MANUAL.md).
+From v2.0.1, [Manual update](http://aerocube.local/update) and
+[Diagnostics](http://aerocube.local/diagnostics) also work at `192.168.4.1`
+on the protected setup and recovery hotspots. These tools require AeroCube
+to boot; they cannot establish factory OTA compatibility. Writing an update
+can overwrite the only remaining copy of a previous application.
+
 ## Distinct network addresses
 
 Both boards use DHCP with their own MAC addresses. The setup IPs above are
@@ -122,8 +129,10 @@ py tools\check_release.py --package-from build --binaries build\release
 ```
 
 After both builds pass, `build\release` contains only the two board-specific
-application images. The packager verifies the embedded GitHub API and target
-chip before copying either file.
+application images. The packager verifies the embedded GitHub API, version,
+application header and target chip before copying either file. CI also runs
+`node tools/test_cube_pages.mjs` and compiles and runs
+`tools/test_cube_recovery.cpp` with a C++17 host compiler.
 
 ## Release channel
 

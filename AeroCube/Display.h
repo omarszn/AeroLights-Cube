@@ -14,23 +14,26 @@ void center(const String &s, int y, uint16_t color, int font = 2) {
   text(s, 120, y, color, font, MC_DATUM);
 }
 void showMessage(const String &title, const String &subtitle) {
+  if (!displayReady) return;
   frame.fillSprite(TFT_BLACK);
   center(title, 92, WHITE, 4);
   center(subtitle, 134, CYAN);
   frame.pushSprite(0, 0);
 }
 void showNetwork(const String &name, const String &ip, bool portal) {
+  if (!displayReady) return;
   frame.fillSprite(TFT_BLACK);
   center(portal ? "WI-FI SETUP" : "AEROCUBE   /   ONLINE", 28, portal ? AMBER : GREEN);
   center(name, 69, WHITE, 4);
   center(portal ? "Join hotspot  /  password" : "Web: admin  /  OTA password", 101, DIM);
-  center(deviceKey, 128, CYAN, 4);
+  center(deviceKey, 128, CYAN, deviceKey.length() > 8 ? 2 : 4);
   frame.drawFastHLine(18, 158, 204, PANEL);
   center("http://" + ip + "/", 186, WHITE);
   center(portal ? "SELECT A 2.4 GHz NETWORK" : "POWER CYCLE TO VIEW KEY AGAIN", 218, DIM, 1);
   frame.pushSprite(0, 0);
 }
 void showUpdate(const String &source, int percent) {
+  if (!displayReady) return;
   frame.fillSprite(TFT_BLACK);
   center(source, 64, CYAN, 4);
   center(String(percent) + "%", 108, WHITE, 4);

@@ -56,8 +56,11 @@ def main():
                 source = args.package_from / subdir / f"{board}.ino.bin"
             require(source.is_file(), f"Missing application: {source}")
             image = source.read_bytes()
-            require(len(image) > 24 and image[0] == 0xE9, f"{filename}: not an ESP application")
+            require(len(image) >= 36 and image[0] == 0xE9 and 1 <= image[1] <= 16 and
+                    struct.unpack_from("<I", image, 32)[0] == 0xABCD5432,
+                    f"{filename}: not an ESP application")
             require(struct.unpack_from("<H", image, 12)[0] == chip_id, f"{filename}: wrong chip")
+            require(f"AeroLights-Cube/{version}\0".encode() in image, f"{filename}: stale build, expected v{version}")
             require(API.encode() in image and filename.encode() in image, f"{filename}: wrong OTA destination")
             require(not any(other.encode() in image for other, *_ in TARGETS.values() if other != filename),
                     f"{filename}: contains the other board's asset name")
