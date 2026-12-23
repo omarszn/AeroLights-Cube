@@ -195,7 +195,9 @@ void onlineTask(void *) {
   }
 }
 void startWorker() {
-  if (xTaskCreate(onlineTask,"AeroHTTPS",14336,nullptr,1,&worker) != pdPASS) {
+  // TLS handshakes and JSON parsing take hundreds of milliseconds of CPU.
+  // Keep them on the network core so the display loop on core 1 stays smooth.
+  if (xTaskCreatePinnedToCore(onlineTask,"AeroHTTPS",14336,nullptr,1,&worker,0) != pdPASS) {
     worker = nullptr;
     updateMessage = "Insufficient memory for HTTPS";
   }

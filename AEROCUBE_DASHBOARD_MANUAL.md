@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.1.1
+# AeroCube dashboard and recovery · v2.2.0
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -36,8 +36,10 @@ erase the device key or change the lights. The lights have their own IP and
   **Make startup app** pins an automatically selected app. A sample flight
   is available when MSFS is offline; it is explicitly labeled and never
   appears on the physical screen or the lights.
-- The clock has local hour, minute and seconds hands, digital local and Zulu
-  times, date, and a weather strip with temperature, humidity, wind and QNH.
+- The flight-deck clock shows large UTC time with a seconds scale, local
+  time, date, the weather station and a weather panel with wind, QNH,
+  temperature and humidity. All screens keep text 12 pixels from each edge
+  so the cube's bezel does not cover it.
 - **Hold the top for 0.8 seconds** to switch once: clock → navigation →
   radar → clock. A cyan bar fills along the bottom while you hold. Lift
   your finger before the next gesture. Use the dashboard slider for brightness.
