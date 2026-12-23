@@ -148,7 +148,7 @@ String fetchWeather(const Settings &s) {
     ? String("https://aviationweather.gov/api/data/metar?format=json&ids=") + s.icao
     : String("https://api.open-meteo.com/v1/forecast?latitude=") + String(s.lat,5) +
       "&longitude=" + String(s.lon,5) +
-      "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,pressure_msl&wind_speed_unit=kn";
+      "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,pressure_msl,cloud_cover&wind_speed_unit=kn";
   Request r;
   if (!r.get(url)) return r.error();
   JsonDocument doc;
@@ -165,6 +165,11 @@ String fetchWeather(const Settings &s) {
     w.pressure = m["altim"];
     w.wind = m["wspd"];
     w.direction = m["wdir"] | -1;
+    // Highest reported layer, in oktas: FEW 1-2, SCT 3-4, BKN 5-7, OVC 8.
+    const String cover = m["cover"] | "";
+    w.oktas = cover=="OVC" || cover=="OVX" ? 8 : cover=="BKN" ? 6 : cover=="SCT" ? 4 :
+              cover=="FEW" ? 2 : cover=="CAVOK" || cover=="SKC" || cover=="CLR" ||
+              cover=="NSC" || cover=="NCD" ? 0 : -1;
   } else {
     JsonObjectConst m = doc["current"].as<JsonObjectConst>();
     if (!validNumber(m["temperature_2m"],-100,70) || !validNumber(m["relative_humidity_2m"],0,100) ||
@@ -175,6 +180,7 @@ String fetchWeather(const Settings &s) {
     w.pressure = m["pressure_msl"];
     w.wind = lroundf(m["wind_speed_10m"].as<float>());
     w.direction = m["wind_direction_10m"];
+    w.oktas = validNumber(m["cloud_cover"],0,100) ? int(lroundf(m["cloud_cover"].as<float>()/12.5f)) : -1;
   }
   return "";
 }

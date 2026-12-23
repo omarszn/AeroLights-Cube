@@ -23,6 +23,7 @@ void center(const String &s, int y, uint16_t color, int font = 2) {
 }
 void showMessage(const String &title, const String &subtitle) {
   if (!displayReady) return;
+  FrameGuard guard;
   shownApp = 0;
   frame.fillSprite(TFT_BLACK);
   center(title, 92, WHITE, 4);
@@ -31,6 +32,7 @@ void showMessage(const String &title, const String &subtitle) {
 }
 void showNetwork(const String &name, const String &ip, bool portal) {
   if (!displayReady) return;
+  FrameGuard guard;
   shownApp = 0;
   frame.fillSprite(TFT_BLACK);
   center(portal ? "WI-FI SETUP" : "AEROCUBE   /   ONLINE", 28, portal ? AMBER : GREEN);
@@ -44,6 +46,7 @@ void showNetwork(const String &name, const String &ip, bool portal) {
 }
 void showUpdate(const String &source, int percent) {
   if (!displayReady) return;
+  FrameGuard guard;
   shownApp = 0;
   frame.fillSprite(TFT_BLACK);
   center(source, 64, CYAN, 4);
@@ -145,58 +148,51 @@ void drawND(const Flight &data, bool on) {
   }
 }
 
-// Full-bleed ATC scope: the map fills the safe square, the green circle is
-// the selected ADS-B range. One sweep revolution per five-second poll.
-constexpr int scopeRadius = 108;
-inline int scopeX(float east) { return 120 + int(lroundf(east * scopeRadius)); }
-inline int scopeY(float south) { return 120 + int(lroundf(south * scopeRadius)); }
+// Edge-to-edge scope: the map fills the panel and the beam sweeps to the
+// screen edge. Half the panel width is the selected ADS-B range. The sweep
+// only depends on the clock, never on traffic or network data.
+constexpr int scopeHalf = 120;
+constexpr uint32_t sweepMs = 4000;
+inline int scopeX(float east) { return 120 + int(lroundf(east * scopeHalf)); }
+inline int scopeY(float south) { return 120 + int(lroundf(south * scopeHalf)); }
 void sweepScope(float angle) {
   uint8_t *pixels = static_cast<uint8_t *>(frame.getPointer());
+  // The loop task can replace the map between frames; read the pointer once.
+  const uint8_t *map = mapPixels;
   const int sx = lroundf(256*sinf(angle)), sy = -lroundf(256*cosf(angle));
   static const uint8_t inside[] = {0,0x04,0x08,0x0c}, outside[] = {0,0,0x04,0x04};
-  static uint8_t coord[2*scopeRadius];
+  static uint8_t coord[240];
   static bool ready = false;
   if (!ready) {
-    for (int i=0;i<2*scopeRadius;i++) coord[i] = uint8_t(i*100/scopeRadius);
+    for (int i=0;i<240;i++) coord[i] = uint8_t(i*200/240);
     ready = true;
   }
-  for (int y=-scopeRadius; y<scopeRadius; ++y) {
-    const int row = coord[y+scopeRadius]*200;
-    uint8_t *dest = pixels + (120+y)*240 + 120-scopeRadius;
-    for (int x=-scopeRadius; x<scopeRadius; ++x) {
-      const bool within = x*x+y*y < scopeRadius*scopeRadius;
-      uint8_t value = within ? 0x04 : 0;
-      if (mapPixels) {
-        const int p = row + coord[x+scopeRadius];
-        const int tone = (mapPixels[p/4]>>((p%4)*2))&3;
-        value = within ? inside[tone] : outside[tone];
+  for (int y=-120; y<120; ++y) {
+    const int row = coord[y+120]*200;
+    uint8_t *dest = pixels + (y+120)*240;
+    for (int x=-120; x<120; ++x) {
+      uint8_t value = 0;
+      if (map) {
+        const int p = row + coord[x+120];
+        const int tone = (map[p/4]>>((p%4)*2))&3;
+        // Beyond the queried range (the corners) the map is dimmed, not cut.
+        value = x*x+y*y < scopeHalf*scopeHalf ? inside[tone] : outside[tone];
       }
-      if (within) {
-        const int along=x*sx+y*sy, behind=x*sy-y*sx;
-        if (along>0 && behind>=0 && behind<along*2) {
-          // Ordered dithering softens the trailing edge with only 3 green bits.
-          const int fade=16-(behind*8/along);
-          value += 4*((fade+((x&1)*2+(y&1)))/4);
-        }
+      const int along=x*sx+y*sy, behind=x*sy-y*sx;
+      if (along>0 && behind>=0 && behind<along*2) {
+        // Ordered dithering softens the trailing edge with only 3 green bits.
+        const int fade=16-(behind*8/along);
+        value += 4*((fade+((x&1)*2+(y&1)))/4);
       }
       *dest++ = value;
     }
   }
-  constexpr uint16_t RING = 0x0320, TICK = 0x05E0;
   for (int a=0;a<360;a+=6) {  // dashed half-range ring
     float r0=radians(a), r1=radians(a+3);
-    frame.drawLine(120+lroundf(54*sinf(r0)),120-lroundf(54*cosf(r0)),
-                   120+lroundf(54*sinf(r1)),120-lroundf(54*cosf(r1)),RING);
+    frame.drawLine(120+lroundf(60*sinf(r0)),120-lroundf(60*cosf(r0)),
+                   120+lroundf(60*sinf(r1)),120-lroundf(60*cosf(r1)),0x0320);
   }
-  frame.drawCircle(120,120,scopeRadius,GREEN);
-  frame.drawCircle(120,120,scopeRadius-1,RING);
-  for (int a=0;a<360;a+=10) {
-    float r=radians(a), s=sinf(r), c=cosf(r);
-    int inner = a%30 ? scopeRadius-5 : scopeRadius-10;
-    frame.drawLine(120+lroundf(inner*s),120-lroundf(inner*c),
-                   120+lroundf((scopeRadius-1)*s),120-lroundf((scopeRadius-1)*c),a%30?TICK:GREEN);
-  }
-  frame.drawLine(120,120,120+sx*scopeRadius/256,120+sy*scopeRadius/256,0xAFF5);
+  frame.drawLine(120,120,120+sx*170/256,120+sy*170/256,0xAFF5);
 }
 
 // Black data-block backing, as on an ATC display, keeps text legible on the map.
@@ -209,13 +205,12 @@ void dataBlock(const String &s, int x, int y, uint16_t color, int datum = TL_DAT
 
 void drawRadar() {
   bool fresh = radarTime && millis()-radarTime < 20000;
-  sweepScope((millis()%5000)*0.00125663706f);
-  for (auto [c,x,y] : {std::tuple<const char*,int,int>{"N",120,20},{"E",220,120},{"S",120,220},{"W",20,120}}) {
+  sweepScope((millis()%sweepMs)*(6.28318531f/sweepMs));
+  for (auto [c,x,y] : {std::tuple<const char*,int,int>{"N",120,22},{"E",218,120},{"S",120,218},{"W",22,120}}) {
     frame.fillRect(x-7,y-9,14,18,TFT_BLACK);
     label(c,x,y,WHITE,MC_DATUM);
   }
-  const String half = cfg.radius==1 ? "0.5" : String(cfg.radius/2);
-  label(half,159,150,0x05E0);
+  label(cfg.radius==1 ? String("0.5") : String(cfg.radius/2),164,166,0x05E0);
   frame.drawCircle(120,120,4,CYAN);
   frame.drawLine(112,120,116,120,CYAN);
   frame.drawLine(124,120,128,120,CYAN);
@@ -232,12 +227,13 @@ void drawRadar() {
   }
   // Labels are nearest-first. Try both sides; avoid corner blocks and targets.
   constexpr int keepOut[][4] = {{12,12,80,32},{156,12,228,32},{12,204,76,228},{150,204,228,228}};
+  const int count = min(radar.count,48);
   int x[48],y[48],lx[4],ly[4],lw[4],labels=0;
-  for (int i=0;i<radar.count;i++) {
+  for (int i=0;i<count;i++) {
     x[i]=scopeX(radar.aircraft[i].x);
     y[i]=scopeY(radar.aircraft[i].y);
   }
-  for (int i=0;i<radar.count && labels<4;i++) {
+  for (int i=0;i<count && labels<4;i++) {
     const Target &p=radar.aircraft[i];
     char fl[12];
     snprintf(fl,sizeof(fl),"FL%03d",int(roundf(p.altitude/100.f)));
@@ -250,7 +246,7 @@ void drawRadar() {
       for (auto &k : keepOut) if (l<k[2] && l+w>k[0] && t<k[3] && t+34>k[1]) clear=false;
       for (int j=0;j<labels;j++)
         if (l<lx[j]+lw[j]+2 && l+w+2>lx[j] && abs(ly[j]-t)<36) clear=false;
-      for (int j=0;j<radar.count;j++)
+      for (int j=0;j<count;j++)
         if (x[j]>l-5 && x[j]<l+w+5 && y[j]>t-5 && y[j]<t+39) clear=false;
       if (!clear) continue;
       lx[labels]=l; ly[labels]=t; lw[labels++]=w;
@@ -262,7 +258,7 @@ void drawRadar() {
       break;
     }
   }
-  for (int i=radar.count-1;i>=0;i--) {
+  for (int i=count-1;i>=0;i--) {
     const Target &p=radar.aircraft[i];
     float a=radians(p.course);
     if (p.course>=0) frame.drawLine(x[i],y[i],x[i]+lroundf(13*sinf(a)),y[i]-lroundf(13*cosf(a)),WHITE);
@@ -272,10 +268,36 @@ void drawRadar() {
   }
 }
 
-// Flight-deck chronometer: UTC primary, local secondary, METAR panel.
-void cell(const char *name, const String &value, int x, int y, uint16_t color = WHITE) {
-  label(name,x,y,DIM);
-  label(value,x,y+16,color);
+// Square aviator dial. Angles are clockwise from twelve. A point at
+// "radius" r lies on the square of half-size r, not on a circle.
+constexpr uint16_t ORANGE = 0xFD20, BLUE = 0x34DF, RED = 0xF8A2;
+void squarePoint(float degrees, float half, int &x, int &y) {
+  const float s=sinf(radians(degrees)), c=-cosf(radians(degrees));
+  const float m=fmaxf(fabsf(s),fabsf(c));
+  x=120+int(lroundf(s/m*half));
+  y=120+int(lroundf(c/m*half));
+}
+void dialPoint(float degrees, float r, int cx, int cy, int &x, int &y) {
+  x=cx+int(lroundf(sinf(radians(degrees))*r));
+  y=cy-int(lroundf(cosf(radians(degrees))*r));
+}
+void pointer(float degrees, int tip, int base, float spread, int cx, int cy, uint16_t color) {
+  int x0,y0,x1,y1,x2,y2;
+  dialPoint(degrees,tip,cx,cy,x0,y0);
+  dialPoint(degrees-spread,base,cx,cy,x1,y1);
+  dialPoint(degrees+spread,base,cx,cy,x2,y2);
+  frame.fillTriangle(x0,y0,x1,y1,x2,y2,color);
+}
+void hand(float degrees, int length, int width, uint16_t color) {
+  const float x=sinf(radians(degrees)), y=-cosf(radians(degrees));
+  const int dx=int(lroundf(-y*width)), dy=int(lroundf(x*width));
+  const int bx=120+int(lroundf(x*(length-14))), by=120+int(lroundf(y*(length-14)));
+  frame.fillTriangle(120,120,bx-dx,by-dy,bx+dx,by+dy,color);
+  frame.fillTriangle(120+int(lroundf(length*x)),120+int(lroundf(length*y)),bx-dx,by-dy,bx+dx,by+dy,color);
+}
+void subdial(int cx, int cy, int r) {
+  frame.fillCircle(cx,cy,r,0x10A2);
+  frame.drawCircle(cx,cy,r,DIM);
 }
 void drawClock() {
   using namespace Instrument;
@@ -284,41 +306,102 @@ void drawClock() {
   gmtime_r(&now,&z);
   gmtime_r(&local,&t);
   const bool synced=timeReady();
-  char day[8],date[12],lcl[8];
-  strftime(day,sizeof(day),"%a",&t);
-  strftime(date,sizeof(date),"%d %b",&t);
-  strftime(lcl,sizeof(lcl),"%H:%M",&t);
-  label("UTC",12,12,CYAN);
-  label(synced ? String(day)+" "+date : String("SYNCING"),228,12,synced?WHITE:AMBER,TR_DATUM);
-  constexpr int w=38,h=56,weight=8,top=34,left=33;
-  pairDigits(synced?z.tm_hour:-1,left,top,w,h,weight,WHITE);
-  frame.fillRect(117,top+14,7,8,WHITE);
-  frame.fillRect(117,top+h-22,7,8,WHITE);
-  pairDigits(synced?z.tm_min:-1,left+2*w+5+12,top,w,h,weight,WHITE);
+  const bool wx = weatherTime && millis()-weatherTime < 1800000;
+  // Minute track and 24-hour GMT bezel follow the square panel.
   for (int i=0;i<60;i++) {
-    const int x=12+i*216/60, tall=i%15 ? 5 : 9;
-    frame.fillRect(x,105-tall,2,tall,synced && i<=z.tm_sec ? GREEN : GRID);
+    int x0,y0,x1,y1;
+    squarePoint(i*6,i%5 ? 103 : 100,x0,y0);
+    squarePoint(i*6,107,x1,y1);
+    frame.drawLine(x0,y0,x1,y1,i%5 ? DIM : WHITE);
   }
-  frame.drawRect(12,112,124,30,GRID);
-  label("LCL",18,120,DIM);
-  text(synced?lcl:"--:--",130,114,WHITE,4,TR_DATUM);
-  frame.drawRect(140,112,88,30,GRID);
-  label("WX",146,120,DIM);
-  label(cfg.icao[0]?cfg.icao:"LOCAL",222,120,WHITE,TR_DATUM);
-  frame.fillRect(12,148,216,81,PANEL);
-  if (!weatherTime || millis()-weatherTime>=1800000) {
-    label("AWAITING WX",120,188,DIM,MC_DATUM);
-    return;
+  for (int h=2;h<24;h+=2) {
+    int x,y;
+    squarePoint(h*15,85,x,y);
+    char n[4];
+    snprintf(n,sizeof(n),"%02d",h);
+    label(n,x,y,WHITE,MC_DATUM);
   }
-  frame.drawLine(120,152,120,224,GRID);
-  frame.drawLine(16,188,224,188,GRID);
-  char wind[16];
-  if (weather.direction<0) snprintf(wind,sizeof(wind),"VRB/%02dKT",weather.wind);
-  else snprintf(wind,sizeof(wind),"%03d/%02dKT",int(lroundf(weather.direction))%360,weather.wind);
-  cell("WIND",wind,18,153);
-  cell("QNH",String(weather.pressure,0),128,153,CYAN);
-  cell("TEMP",String(weather.temp,0)+"`C",18,194);
-  cell("RH",String(weather.humidity,0)+"%",128,194);
+  // Aircraft at 24.
+  frame.fillTriangle(120,20,117,34,123,34,WHITE);
+  frame.fillTriangle(120,25,108,31,132,31,WHITE);
+  frame.fillTriangle(120,31,114,36,126,36,WHITE);
+  if (synced) {  // GMT pointer on the 24-hour scale
+    int x0,y0,x1,y1,x2,y2;
+    const float gmt=(z.tm_hour+z.tm_min/60.f)*15;
+    squarePoint(gmt,95,x0,y0);
+    squarePoint(gmt-3,107,x1,y1);
+    squarePoint(gmt+3,107,x2,y2);
+    frame.fillTriangle(x0,y0,x1,y1,x2,y2,ORANGE);
+  }
+
+  // Sky condition, oktas from the METAR or Open-Meteo cloud cover.
+  subdial(120,66,20);
+  for (int o=0;o<=8;o++) {
+    int x0,y0,x1,y1;
+    dialPoint(-120+o*30,15,120,66,x0,y0);
+    dialPoint(-120+o*30,19,120,66,x1,y1);
+    frame.drawLine(x0,y0,x1,y1,wx && weather.oktas>=o ? CYAN : GRID);
+  }
+  if (wx && weather.oktas==0) frame.fillCircle(120,66,7,AMBER);
+  else {
+    const uint16_t cloud = wx && weather.oktas>=0 ? WHITE : DIM;
+    frame.fillCircle(114,69,5,cloud);
+    frame.fillCircle(121,64,7,cloud);
+    frame.fillCircle(127,69,5,cloud);
+    frame.fillRect(114,69,14,6,cloud);
+  }
+  label(wx ? "Q"+String(weather.pressure,0) : String("Q----"),120,98,CYAN,MC_DATUM);
+
+  // Wind: the arrow points to where the wind comes from.
+  subdial(70,122,22);
+  for (int a=0;a<360;a+=90) {
+    int x0,y0,x1,y1;
+    dialPoint(a,17,70,122,x0,y0);
+    dialPoint(a,21,70,122,x1,y1);
+    frame.drawLine(x0,y0,x1,y1,WHITE);
+  }
+  pointer(0,21,16,10,70,122,ORANGE);
+  if (wx && weather.direction>=0) pointer(weather.direction,21,11,16,70,122,CYAN);
+  label(wx ? String(weather.wind) : String("--"),70,116,WHITE,MC_DATUM);
+  text("KT",70,132,DIM,2,MC_DATUM);
+
+  // Temperature arc, -10 to 50 C, cold to hot.
+  subdial(170,122,22);
+  for (int i=0;i<=12;i++) {
+    int x0,y0,x1,y1;
+    const float a=-135+i*22.5f;
+    dialPoint(a,16,170,122,x0,y0);
+    dialPoint(a,20,170,122,x1,y1);
+    frame.drawLine(x0,y0,x1,y1,i<3 ? BLUE : i<7 ? GREEN : i<10 ? AMBER : RED);
+  }
+  if (wx) pointer(-135+(constrain(weather.temp,-10.f,50.f)+10)*4.5f,21,13,12,170,122,WHITE);
+  label(wx ? String(weather.temp,0)+"`" : String("--"),170,116,WHITE,MC_DATUM);
+  text(wx ? String(weather.humidity,0)+"%" : String("RH"),170,132,DIM,2,MC_DATUM);
+
+  char zulu[8];
+  snprintf(zulu,sizeof(zulu),"%02d%02dZ",z.tm_hour,z.tm_min);
+  label(synced ? zulu : "----Z",120,139,CYAN,MC_DATUM);
+  constexpr int w=18,h=28,weight=4,top=148,left=63;
+  pairDigits(synced?t.tm_hour:-1,left,top,w,h,weight,WHITE);
+  frame.fillRect(left+44,top+8,4,4,WHITE);
+  frame.fillRect(left+44,top+h-12,4,4,WHITE);
+  pairDigits(synced?t.tm_min:-1,left+51,top,w,h,weight,WHITE);
+  char seconds[4];
+  snprintf(seconds,sizeof(seconds),"%02d",t.tm_sec);
+  label(synced ? seconds : "--",left+96,top+16,DIM);
+  char day[16];
+  strftime(day,sizeof(day),"%a %d %b",&t);
+  label(synced ? day : "SYNCING",120,187,synced?WHITE:AMBER,MC_DATUM);
+
+  if (synced) {
+    const float minute=t.tm_min+t.tm_sec/60.f, hour=(t.tm_hour%12)*30+minute/2;
+    hand(hour,56,6,TFT_BLACK);
+    hand(hour,54,4,WHITE);
+    hand(minute*6,84,4,TFT_BLACK);
+    hand(minute*6,82,3,WHITE);
+    frame.fillCircle(120,120,5,TFT_BLACK);
+    frame.fillCircle(120,120,3,ORANGE);
+  }
 }
 
 // A remote preview reuses the sprite but never pushes to the physical panel.

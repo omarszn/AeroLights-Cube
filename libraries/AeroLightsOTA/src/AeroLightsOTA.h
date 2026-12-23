@@ -11,7 +11,7 @@
 #include <time.h>
 
 // Single source of truth for both sketches and the release workflow.
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.3.0"
 #define AERO_OWNER "omarszn"
 #define AERO_PROJECT "AeroLights-Cube"
 #define GITHUB_REPO AERO_OWNER "/" AERO_PROJECT
