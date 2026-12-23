@@ -42,6 +42,7 @@ struct Settings {
   uint8_t app = CLOCK_APP, brightness = 75;
   uint8_t sensitivity = 1;
   uint8_t radarColor = 0;
+  uint8_t clockTheme = 0;
   bool mapDim = false;
   int navRange = NavScale::defaultNm;
   bool autoSwitch = true;
@@ -96,6 +97,7 @@ struct FrameGuard {
   FrameGuard() { if (frameLock) xSemaphoreTake(frameLock,portMAX_DELAY); }
   ~FrameGuard() { if (frameLock) xSemaphoreGive(frameLock); }
 };
+#include "Canvas.h"
 #include "RadarMap.h"
 
 uint8_t previewApp;
@@ -124,6 +126,8 @@ void setNavRange(int nm) {
 }
 
 bool live() { return received && millis() - lastPacket < LIVE_MS; }
+int wifiDbm() { return WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0; }
+uint32_t heapFree() { return ESP.getFreeHeap(); }
 bool timeReady() { return time(nullptr) > 1700000000; }
 bool due(uint32_t deadline) { return int32_t(millis() - deadline) >= 0; }
 void rebootSoon() {
@@ -158,6 +162,8 @@ void loadSettings() {
   cfg.radarColor = prefs.getUChar("radarColor",0);
   if (cfg.radarColor>3) cfg.radarColor=0;
   cfg.mapDim = prefs.getBool("mapDim",false);
+  cfg.clockTheme = prefs.getUChar("clockTheme",0);
+  if (cfg.clockTheme>2) cfg.clockTheme=0;
   int range=prefs.getInt("navRange",NavScale::defaultNm);
   if (NavScale::valid(range)) cfg.navRange=range;
   cfg.autoSwitch = prefs.getBool("auto", cfg.autoSwitch);
@@ -361,26 +367,13 @@ void initTouch() {
   }
 }
 
-constexpr uint32_t DEEP_MIN_FREE = 100000, DEEP_MIN_BLOCK = 60000;
 void initDisplay() {
   ledcAttach(BACKLIGHT_PIN, 5000, 8);
   setBacklight(0);
   tft.init();
   tft.setRotation(PANEL_ROTATION);
-  // RGB565 (115,200 bytes) gives smooth anti-aliased graphics, but boards without
-  // PSRAM must still keep room for TLS and the HTTPS worker. Use it only when a
-  // generous margin remains, otherwise fall back to RGB332 (57,600 bytes).
   frame.setColorDepth(16);
-  displayReady = frame.createSprite(240, 240) != nullptr;
-  if (displayReady && !setupMode &&
-      (ESP.getFreeHeap() < DEEP_MIN_FREE || ESP.getMaxAllocHeap() < DEEP_MIN_BLOCK)) {
-    frame.deleteSprite();
-    displayReady = false;
-  }
-  if (!displayReady) {
-    frame.setColorDepth(8);
-    displayReady = frame.createSprite(240, 240) != nullptr;
-  }
+  displayReady = frame.createSprite(240, BAND_ROWS) != nullptr;
   if (!displayReady) return; // keep serving recovery and diagnostics without SPI
   showNetwork(setupMode ? AP_NAME : "aerocube.local",
               (setupMode ? WiFi.softAPIP() : WiFi.localIP()).toString(),setupMode);

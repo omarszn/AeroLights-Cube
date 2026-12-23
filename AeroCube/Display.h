@@ -7,16 +7,13 @@ using Instrument::label;
 constexpr uint16_t WHITE = TFT_WHITE, CYAN = TFT_CYAN, GREEN = TFT_GREEN;
 constexpr uint16_t PINK = TFT_MAGENTA, AMBER = 0xFE40, DIM = 0x8CF6;
 constexpr uint16_t PANEL = 0x2108, GRID = 0x0326;
-// App whose finished frame is currently in the sprite. Zero for anything else,
-// including the startup key screen, which must never be sent to a browser.
-uint8_t shownApp = 0;
 
 void text(const String &s, int x, int y, uint16_t color, int font = 2, int datum = TL_DATUM) {
-  frame.setTextDatum(datum);
-  frame.setTextColor(color);
-  frame.drawString(s, x, y, font);
+  gfx.setTextDatum(datum);
+  gfx.setTextColor(color);
+  gfx.drawString(s, x, y, font);
   // Transparent overstrike thickens the 16 px face without scaling its spacing.
-  if (font == 2 || font == 4) frame.drawString(s, x+1, y, font);
+  if (font == 2 || font == 4) gfx.drawString(s, x+1, y, font);
 }
 void center(const String &s, int y, uint16_t color, int font = 2) {
   text(s, 120, y, color, font, MC_DATUM);
@@ -24,37 +21,37 @@ void center(const String &s, int y, uint16_t color, int font = 2) {
 void showMessage(const String &title, const String &subtitle) {
   if (!displayReady) return;
   FrameGuard guard;
-  shownApp = 0;
-  frame.fillSprite(TFT_BLACK);
-  center(title, 92, WHITE, 4);
-  center(subtitle, 134, CYAN);
-  frame.pushSprite(0, 0);
+  compose([&] {
+    frame.fillSprite(TFT_BLACK);
+    center(title, 92, WHITE, 4);
+    center(subtitle, 134, CYAN);
+  });
 }
 void showNetwork(const String &name, const String &ip, bool portal) {
   if (!displayReady) return;
   FrameGuard guard;
-  shownApp = 0;
-  frame.fillSprite(TFT_BLACK);
-  center(portal ? "WI-FI SETUP" : "AEROCUBE   /   ONLINE", 28, portal ? AMBER : GREEN);
-  center(name, 69, WHITE, 4);
-  center(portal ? "Join hotspot  /  password" : "Maintenance  /  admin key", 101, DIM);
-  center(deviceKey, 128, CYAN, deviceKey.length() > 8 ? 2 : 4);
-  frame.drawFastHLine(18, 158, 204, PANEL);
-  center("http://" + ip + "/", 186, WHITE);
-  center(portal ? "SELECT A 2.4 GHz NETWORK" : "POWER CYCLE TO VIEW KEY AGAIN", 218, DIM, 1);
-  frame.pushSprite(0, 0);
+  compose([&] {
+    frame.fillSprite(TFT_BLACK);
+    center(portal ? "WI-FI SETUP" : "AEROCUBE   /   ONLINE", 28, portal ? AMBER : GREEN);
+    center(name, 69, WHITE, 4);
+    center(portal ? "Join hotspot  /  password" : "Maintenance  /  admin key", 101, DIM);
+    center(deviceKey, 128, CYAN, deviceKey.length() > 8 ? 2 : 4);
+    gfx.drawFastHLine(18, 158, 204, PANEL);
+    center("http://" + ip + "/", 186, WHITE);
+    center(portal ? "SELECT A 2.4 GHz NETWORK" : "POWER CYCLE TO VIEW KEY AGAIN", 218, DIM, 1);
+  });
 }
 void showUpdate(const String &source, int percent) {
   if (!displayReady) return;
   FrameGuard guard;
-  shownApp = 0;
-  frame.fillSprite(TFT_BLACK);
-  center(source, 64, CYAN, 4);
-  center(String(percent) + "%", 108, WHITE, 4);
-  frame.drawRect(19, 140, 202, 10, DIM);
-  frame.fillRect(20, 141, percent * 2, 8, GREEN);
-  center("DO NOT POWER OFF", 182, AMBER);
-  frame.pushSprite(0, 0);
+  compose([&] {
+    frame.fillSprite(TFT_BLACK);
+    center(source, 64, CYAN, 4);
+    center(String(percent) + "%", 108, WHITE, 4);
+    gfx.drawRect(19, 140, 202, 10, DIM);
+    gfx.fillRect(20, 141, percent * 2, 8, GREEN);
+    center("DO NOT POWER OFF", 182, AMBER);
+  });
 }
 
 String bearing(float value) {
@@ -65,7 +62,7 @@ String bearing(float value) {
 int arcX(float degrees, int radius) { return 120 + lroundf(sinf(radians(degrees)) * radius); }
 int arcY(float degrees, int radius) { return 180 - lroundf(cosf(radians(degrees)) * radius); }
 void spoke(float a, int inner, int outer, uint16_t color) {
-  frame.drawLine(arcX(a, inner), arcY(a, inner), arcX(a, outer), arcY(a, outer), color);
+  gfx.drawLine(arcX(a, inner), arcY(a, inner), arcX(a, outer), arcY(a, outer), color);
 }
 void drawND(const Flight &data, bool on) {
   constexpr int outer=NavScale::arcRadius;
@@ -73,7 +70,7 @@ void drawND(const Flight &data, bool on) {
   float hdg = on ? data.heading : 0;
   for (int a = -90; a < 90; ++a) {
     for (int r : {outer/2, outer})
-      frame.drawLine(arcX(a,r), arcY(a,r), arcX(a+1,r), arcY(a+1,r), r == outer ? WHITE : GRID);
+      gfx.drawLine(arcX(a,r), arcY(a,r), arcX(a+1,r), arcY(a+1,r), r == outer ? WHITE : GRID);
   }
   if (on) {
     float selected = remainderf(data.selected - hdg, 360);
@@ -82,7 +79,7 @@ void drawND(const Flight &data, bool on) {
     float bug = constrain(selected, -50.f, 50.f);
     for (int side : {-1, 1}) {
       float edge = bug + side * 3;
-      frame.drawLine(arcX(bug,outer), arcY(bug,outer), arcX(edge,outer+7), arcY(edge,outer+7), CYAN);
+      gfx.drawLine(arcX(bug,outer), arcY(bug,outer), arcX(edge,outer+7), arcY(edge,outer+7), CYAN);
       spoke(edge, outer-4, outer+7, CYAN);
     }
     if (route) {
@@ -92,13 +89,13 @@ void drawND(const Flight &data, bool on) {
       int leg=NavScale::distancePixels(data.distance,cfg.navRange);
       int end=leg<0 ? outer : leg;
       spoke(a, 0, end, PINK);
-      frame.drawLine(121,180,arcX(a,end)+1,arcY(a,end),PINK);
+      gfx.drawLine(121,180,arcX(a,end)+1,arcY(a,end),PINK);
       if (leg>=14 && fabsf(a)<=90) {
         int x=arcX(a,leg), y=arcY(a,leg);
-        frame.drawLine(x,y-5,x+5,y,PINK);
-        frame.drawLine(x+5,y,x,y+5,PINK);
-        frame.drawLine(x,y+5,x-5,y,PINK);
-        frame.drawLine(x-5,y,x,y-5,PINK);
+        gfx.drawLine(x,y-5,x+5,y,PINK);
+        gfx.drawLine(x+5,y,x,y+5,PINK);
+        gfx.drawLine(x,y+5,x-5,y,PINK);
+        gfx.drawLine(x-5,y,x,y-5,PINK);
       }
     }
     for (int b = 0; b < 360; b += 10) {
@@ -107,43 +104,43 @@ void drawND(const Flight &data, bool on) {
       spoke(a, outer-(b%30 ? 7 : 11), outer, WHITE);
       if (b % 30 == 0) {
         int x=arcX(a,outer-24),y=arcY(a,outer-24);
-        frame.fillRect(x-12,y-8,24,16,TFT_BLACK);
+        gfx.fillRect(x-12,y-8,24,16,TFT_BLACK);
         label(String(b / 10),x,y,WHITE,MC_DATUM);
       }
     }
   }
   label("FMS1",12,13,GREEN);
   label("DTK"+(route ? bearing(data.track) : String("---")),12,33,PINK);
-  frame.drawRect(93,11,54,29,WHITE);
+  gfx.drawRect(93,11,54,29,WHITE);
   center(on ? bearing(hdg) : String("---"),25,WHITE,4);
-  frame.fillTriangle(116,40,124,40,120,46,WHITE);
+  gfx.fillTriangle(116,40,124,40,120,46,WHITE);
   label("HDG"+(on ? bearing(data.selected) : String("---")),228,13,CYAN,TR_DATUM);
   label(String(cfg.navRange)+" NM",228,33,GREEN,TR_DATUM);
   if (route) {
     String waypoint=data.waypoint;
-    frame.fillRect(9,112,96,39,TFT_BLACK);
+    gfx.fillRect(9,112,96,39,TFT_BLACK);
     if (waypoint.length()>7) text(waypoint,12,113,PINK);
     else label(waypoint,12,114,PINK);
     label(String(data.distance,data.distance<100?1:0)+"NM",12,134,WHITE);
   }
   label(cfg.navRange==5 ? String("2.5") : String(cfg.navRange/2),202,134,GREEN,MC_DATUM);
-  frame.fillRect(0,155,92,46,TFT_BLACK);
-  frame.fillRect(140,155,100,46,TFT_BLACK);
+  gfx.fillRect(0,155,92,46,TFT_BLACK);
+  gfx.fillRect(140,155,100,46,TFT_BLACK);
   label("GS KT",12,157,CYAN);
   text(on ? String(data.speed) : String("---"),12,173,WHITE,4);
   label("ALT FT",228,157,CYAN,TR_DATUM);
   text(on ? String(data.altitude) : String("-----"),227,173,WHITE,4,TR_DATUM);
   if (!on) label("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
-  frame.fillTriangle(120,164,117,193,123,193,WHITE);
-  frame.fillTriangle(120,175,103,185,137,185,WHITE);
-  frame.fillTriangle(120,188,113,194,127,194,WHITE);
-  frame.fillRect(0,201,240,39,TFT_BLACK);
+  gfx.fillTriangle(120,164,117,193,123,193,WHITE);
+  gfx.fillTriangle(120,175,103,185,137,185,WHITE);
+  gfx.fillTriangle(120,188,113,194,127,194,WHITE);
+  gfx.fillRect(0,201,240,39,TFT_BLACK);
   const char *labels[] = {"NAV","BCN","STRB","TAXI"};
   for (int i = 0; i < 4; ++i) {
     bool lit = on && data.lights[i];
     int x=12+i*55;
-    if (lit) frame.fillRect(x,204,51,23,GREEN);
-    else frame.drawRect(x,204,51,23,GRID);
+    if (lit) gfx.fillRect(x,204,51,23,GREEN);
+    else gfx.drawRect(x,204,51,23,GRID);
     label(labels[i],x+25,215,lit ? TFT_BLACK : DIM,MC_DATUM);
   }
 }
@@ -171,22 +168,19 @@ uint16_t scopeBeam() {
   return uint16_t((r&0xF8)<<8 | (g&0xFC)<<3 | b>>3);
 }
 void sweepScope(float angle) {
-  // Pixels are written straight into the sprite: RGB332 bytes or RGB565 words
-  // stored high byte first, as the sprite keeps them.
-  const bool deep = frame.getColorDepth() == 16;
-  static uint16_t deepInk[8];
-  static uint8_t shallowInk[8];
+  // Pixels are written straight into the band: RGB565 words stored high byte
+  // first, as the sprite keeps them.
+  static uint16_t ink[8];
   static int8_t inkTheme = -1;
   if (inkTheme != cfg.radarColor) {
     for (int level=0; level<8; level++) {
       const uint16_t c = scopeInk(level);
-      deepInk[level] = uint16_t(c<<8 | c>>8);
-      shallowInk[level] = uint8_t((c>>8&0xE0) | (c>>6&0x1C) | (c>>3&0x03));
+      ink[level] = uint16_t(c<<8 | c>>8);
     }
     inkTheme = cfg.radarColor;
   }
-  uint8_t *pixels = static_cast<uint8_t *>(frame.getPointer());
-  uint16_t *deepPixels = static_cast<uint16_t *>(frame.getPointer());
+  uint16_t *pixels = static_cast<uint16_t *>(frame.getPointer());
+  const int firstRow = max(gfx.top,gfx.clipTop), lastRow = min(gfx.top+BAND_ROWS,gfx.clipBottom);
   // The loop task can replace the map between frames; read the pointer once.
   const uint8_t *map = mapPixels;
   const int sx = lroundf(256*sinf(angle)), sy = -lroundf(256*cosf(angle));
@@ -198,10 +192,9 @@ void sweepScope(float angle) {
     for (int i=0;i<240;i++) coord[i] = uint8_t(i*200/240);
     ready = true;
   }
-  for (int y=-120; y<120; ++y) {
+  for (int y=firstRow-120; y<lastRow-120; ++y) {
     const int row = coord[y+120]*200;
-    uint8_t *dest = pixels + (y+120)*240;
-    uint16_t *deepDest = deepPixels + (y+120)*240;
+    uint16_t *dest = pixels + (y+120-gfx.top)*240;
     for (int x=-120; x<120; ++x) {
       int level = 0;
       if (map) {
@@ -215,42 +208,41 @@ void sweepScope(float angle) {
         level += (fade+((x&1)*2+(y&1)))/4;
       }
       if (level > 7) level = 7;
-      if (deep) *deepDest++ = deepInk[level];
-      else *dest++ = shallowInk[level];
+      *dest++ = ink[level];
     }
   }
   for (int a=0;a<360;a+=6) {  // dashed half-range ring
     float r0=radians(a), r1=radians(a+3);
-    frame.drawLine(120+lroundf(60*sinf(r0)),120-lroundf(60*cosf(r0)),
+    gfx.drawLine(120+lroundf(60*sinf(r0)),120-lroundf(60*cosf(r0)),
                    120+lroundf(60*sinf(r1)),120-lroundf(60*cosf(r1)),scopeInk(3));
   }
-  frame.drawLine(120,120,120+sx*170/256,120+sy*170/256,scopeBeam());
+  gfx.drawLine(120,120,120+sx*170/256,120+sy*170/256,scopeBeam());
 }
 
 // Black data-block backing, as on an ATC display, keeps text legible on the map.
 void dataBlock(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM) {
   const int w = Instrument::width(s);
   const int left = datum==TR_DATUM ? x-w : datum==MC_DATUM ? x-w/2 : x;
-  frame.fillRect(left-3,y-3,w+6,20,TFT_BLACK);
+  gfx.fillRect(left-3,y-3,w+6,20,TFT_BLACK);
   label(s,left,y,color);
 }
 
 void drawRadar() {
   bool fresh = radarTime && millis()-radarTime < 20000;
-  sweepScope((millis()%sweepMs)*(6.28318531f/sweepMs));
+  sweepScope((frameMs%sweepMs)*(6.28318531f/sweepMs));
   for (auto [c,x,y] : {std::tuple<const char*,int,int>{"N",120,22},{"E",218,120},{"S",120,218},{"W",22,120}}) {
-    frame.fillRect(x-7,y-9,14,18,TFT_BLACK);
+    gfx.fillRect(x-7,y-9,14,18,TFT_BLACK);
     label(c,x,y,WHITE,MC_DATUM);
   }
   label(cfg.radius==1 ? String("0.5") : String(cfg.radius/2),164,166,scopeInk(6));
-  frame.drawCircle(120,120,4,CYAN);
-  frame.drawLine(112,120,116,120,CYAN);
-  frame.drawLine(124,120,128,120,CYAN);
-  frame.drawLine(120,112,120,116,CYAN);
-  frame.drawLine(120,124,120,128,CYAN);
+  gfx.drawCircle(120,120,4,CYAN);
+  gfx.drawLine(112,120,116,120,CYAN);
+  gfx.drawLine(124,120,128,120,CYAN);
+  gfx.drawLine(120,112,120,116,CYAN);
+  gfx.drawLine(120,124,120,128,CYAN);
   dataBlock("ADS-B",15,15,scopeInk(7));
   dataBlock(String(cfg.radius)+"NM",225,15,WHITE,TR_DATUM);
-  frame.fillRect(12,206,62,22,TFT_BLACK);
+  gfx.fillRect(12,206,62,22,TFT_BLACK);
   text(mapPixels ? "(c) OSM" : "NO MAP",15,209,DIM);
   dataBlock(fresh ? String(radar.count)+" AC" : String("NO FEED"),225,211,fresh?scopeInk(7):AMBER,TR_DATUM);
   if (!fresh || !radar.count) {
@@ -282,9 +274,9 @@ void drawRadar() {
         if (x[j]>l-5 && x[j]<l+w+5 && y[j]>t-5 && y[j]<t+39) clear=false;
       if (!clear) continue;
       lx[labels]=l; ly[labels]=t; lw[labels++]=w;
-      frame.drawLine(x[i],y[i],side>0?l:l+w-1,t+17,scopeInk(7));
-      frame.fillRect(l,t,w,34,TFT_BLACK);
-      frame.drawRect(l,t,w,34,scopeInk(3));
+      gfx.drawLine(x[i],y[i],side>0?l:l+w-1,t+17,scopeInk(7));
+      gfx.fillRect(l,t,w,34,TFT_BLACK);
+      gfx.drawRect(l,t,w,34,scopeInk(3));
       label(p.id,l+4,t+3,WHITE);
       label(level,l+4,t+18,scopeInk(7));
       break;
@@ -293,10 +285,10 @@ void drawRadar() {
   for (int i=count-1;i>=0;i--) {
     const Target &p=radar.aircraft[i];
     float a=radians(p.course);
-    if (p.course>=0) frame.drawLine(x[i],y[i],x[i]+lroundf(13*sinf(a)),y[i]-lroundf(13*cosf(a)),WHITE);
-    frame.fillRect(x[i]-3,y[i]-3,7,7,TFT_BLACK);
-    frame.fillRect(x[i]-2,y[i]-2,5,5,scopeInk(7));
-    frame.fillRect(x[i],y[i],1,1,WHITE);
+    if (p.course>=0) gfx.drawLine(x[i],y[i],x[i]+lroundf(13*sinf(a)),y[i]-lroundf(13*cosf(a)),WHITE);
+    gfx.fillRect(x[i]-3,y[i]-3,7,7,TFT_BLACK);
+    gfx.fillRect(x[i]-2,y[i]-2,5,5,scopeInk(7));
+    gfx.fillRect(x[i],y[i],1,1,WHITE);
   }
 }
 
@@ -315,11 +307,11 @@ void dialPoint(float degrees, float r, float cx, float cy, float &x, float &y) {
   y=cy-cosf(radians(degrees))*r;
 }
 void stroke(float x0, float y0, float x1, float y1, float width, uint16_t color) {
-  frame.drawWideLine(x0,y0,x1,y1,width,color);
+  gfx.drawWideLine(x0,y0,x1,y1,width,color);
 }
 // Filled triangle with smoothed edges.
 void polygon(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t color) {
-  frame.fillTriangle(lroundf(x0),lroundf(y0),lroundf(x1),lroundf(y1),lroundf(x2),lroundf(y2),color);
+  gfx.fillTriangle(lroundf(x0),lroundf(y0),lroundf(x1),lroundf(y1),lroundf(x2),lroundf(y2),color);
   stroke(x0,y0,x1,y1,1.2f,color);
   stroke(x1,y1,x2,y2,1.2f,color);
   stroke(x2,y2,x0,y0,1.2f,color);
@@ -334,17 +326,17 @@ void pointer(float degrees, float tip, float base, float spread, float cx, float
 // Tapered sword hand with a dark edge so it stays legible over the readouts.
 void hand(float degrees, float length, float baseRadius, float tipRadius, uint16_t color) {
   const float x=sinf(radians(degrees)), y=-cosf(radians(degrees));
-  frame.drawWedgeLine(120-x*8,120-y*8,120+x*length,120+y*length,baseRadius+1.6f,tipRadius+1.6f,TFT_BLACK);
-  frame.drawWedgeLine(120-x*8,120-y*8,120+x*length,120+y*length,baseRadius,tipRadius,color);
+  gfx.drawWedgeLine(120-x*8,120-y*8,120+x*length,120+y*length,baseRadius+1.6f,tipRadius+1.6f,TFT_BLACK);
+  gfx.drawWedgeLine(120-x*8,120-y*8,120+x*length,120+y*length,baseRadius,tipRadius,color);
 }
 void subdial(int cx, int cy, int r) {
-  frame.fillSmoothCircle(cx,cy,r,DIM,TFT_BLACK);
-  frame.fillSmoothCircle(cx,cy,r-1,FACE,DIM);
+  gfx.fillSmoothCircle(cx,cy,r,DIM,TFT_BLACK);
+  gfx.fillSmoothCircle(cx,cy,r-1,FACE,DIM);
 }
-void drawClock() {
+void drawAviator() {
   using namespace Instrument;
   using Smooth::Align;
-  time_t now=time(nullptr),local=now+lroundf(cfg.tz*3600);
+  time_t now=frameTime,local=now+lroundf(cfg.tz*3600);
   struct tm z,t;
   gmtime_r(&now,&z);
   gmtime_r(&local,&t);
@@ -366,10 +358,10 @@ void drawClock() {
   }
   // Aircraft at 24.
   stroke(120,19,120,38,3.6f,WHITE);
-  frame.drawWedgeLine(120,28,106,34,2.4f,0.8f,WHITE);
-  frame.drawWedgeLine(120,28,134,34,2.4f,0.8f,WHITE);
-  frame.drawWedgeLine(120,36,113,39,1.6f,0.7f,WHITE);
-  frame.drawWedgeLine(120,36,127,39,1.6f,0.7f,WHITE);
+  gfx.drawWedgeLine(120,28,106,34,2.4f,0.8f,WHITE);
+  gfx.drawWedgeLine(120,28,134,34,2.4f,0.8f,WHITE);
+  gfx.drawWedgeLine(120,36,113,39,1.6f,0.7f,WHITE);
+  gfx.drawWedgeLine(120,36,127,39,1.6f,0.7f,WHITE);
   if (synced) {  // GMT pointer on the 24-hour scale
     const float gmt=(z.tm_hour+z.tm_min/60.f)*15;
     squarePoint(gmt,98,x0,y0);
@@ -385,13 +377,13 @@ void drawClock() {
     dialPoint(-120+o*30,18,120,64,x1,y1);
     stroke(x0,y0,x1,y1,1.6f,wx && weather.oktas>=o ? CYAN : GRID);
   }
-  if (wx && weather.oktas==0) frame.fillSmoothCircle(120,64,7,AMBER,FACE);
+  if (wx && weather.oktas==0) gfx.fillSmoothCircle(120,64,7,AMBER,FACE);
   else {
     const uint16_t cloud = wx && weather.oktas>=0 ? WHITE : DIM;
-    frame.fillSmoothCircle(114,67,4,cloud,FACE);
-    frame.fillSmoothCircle(120,62,6,cloud,FACE);
-    frame.fillSmoothCircle(126,67,4,cloud,FACE);
-    frame.fillRect(114,67,13,5,cloud);
+    gfx.fillSmoothCircle(114,67,4,cloud,FACE);
+    gfx.fillSmoothCircle(120,62,6,cloud,FACE);
+    gfx.fillSmoothCircle(126,67,4,cloud,FACE);
+    gfx.fillRect(114,67,13,5,cloud);
   }
   Smooth::draw(Smooth::mid,wx ? "Q"+String(weather.pressure,0) : String("Q----"),120,95,CYAN,Align::Center);
 
@@ -439,14 +431,16 @@ void drawClock() {
     const float minute=t.tm_min+t.tm_sec/60.f, hour=(t.tm_hour%12)*30+minute/2;
     hand(hour,56,3.6f,1.6f,WHITE);
     hand(minute*6,84,2.8f,1.1f,WHITE);
-    frame.fillSmoothCircle(120,120,6,TFT_BLACK);
-    frame.fillSmoothCircle(120,120,3,ORANGE);
+    gfx.fillSmoothCircle(120,120,6,TFT_BLACK);
+    gfx.fillSmoothCircle(120,120,3,ORANGE);
   }
 }
 
-// A remote preview reuses the sprite but never pushes to the physical panel.
+#include "ClockThemes.h"
+
+// Paints the current band (gfx.top). A remote preview reuses the sprite but
+// never pushes to the physical panel.
 void paintScreen(uint8_t app, bool sample=false) {
-  shownApp = 0;
   frame.fillSprite(TFT_BLACK);
   if (app == ND && sample) {
     const Flight example{226,250,211,13.7f,258,12000,"DUBAI",{true,true,true,false}};
@@ -455,15 +449,13 @@ void paintScreen(uint8_t app, bool sample=false) {
   else if (app == RADAR) drawRadar();
   else drawClock();
   if (!sample && app==activeApp && button.pressed) {
-    uint32_t elapsed=millis()-button.downAt;
+    uint32_t elapsed=frameMs-button.downAt;
     if (elapsed<TouchInput::holdMs) {
-      frame.fillRect(12,229,216,3,PANEL);
-      frame.fillRect(12,229,1+elapsed*215/TouchInput::holdMs,3,CYAN);
+      gfx.fillRect(12,229,216,3,PANEL);
+      gfx.fillRect(12,229,1+elapsed*215/TouchInput::holdMs,3,CYAN);
     }
   }
 }
 void drawApp() {
-  paintScreen(activeApp);
-  frame.pushSprite(0, 0);
-  shownApp = activeApp;
+  compose([] { paintScreen(activeApp); });
 }
