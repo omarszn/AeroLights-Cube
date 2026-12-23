@@ -11,7 +11,7 @@
 #include <time.h>
 
 // Single source of truth for both sketches and the release workflow.
-#define FW_VERSION "2.5.0"
+#define FW_VERSION "2.5.1"
 #define AERO_OWNER "omarszn"
 #define AERO_PROJECT "AeroLights-Cube"
 #define GITHUB_REPO AERO_OWNER "/" AERO_PROJECT
@@ -57,10 +57,45 @@ inline String expectedUrl(const String &tag) {
   return String(DOWNLOADS) + tag + "/" + ASSET;
 }
 
+// Reads a response body in small pieces so no large contiguous buffer is needed.
+class Body {
+  NetworkClient &client;
+  uint8_t buffer[512];
+  size_t pos = 0, used = 0;
+  bool refill() {
+    if (pos < used) return true;
+    uint32_t start = millis();
+    do {
+      int available = client.available();
+      if (available > 0) {
+        int n = client.read(buffer, min(size_t(available), sizeof(buffer)));
+        if (n > 0) { pos = 0; used = n; return true; }
+      } else if (!client.connected()) return false;
+      delay(2);
+    } while (millis() - start < 10000);
+    return false;
+  }
+public:
+  explicit Body(NetworkClient &source) : client(source) {}
+  int peek() { return refill() ? buffer[pos] : -1; }
+  int read() { return refill() ? buffer[pos++] : -1; }
+  size_t readBytes(char *dest, size_t length) {
+    size_t copied = 0;
+    while (copied < length && refill()) {
+      size_t n = min(length - copied, used - pos);
+      memcpy(dest + copied, buffer + pos, n);
+      pos += n;
+      copied += n;
+    }
+    return copied;
+  }
+};
+
 struct Request {
   WiFiClientSecure tls;
   HTTPClient http;
-  String get(const String &url) {
+  // streamBody: ask for HTTP/1.0 so the JSON arrives without chunk framing.
+  String get(const String &url, bool streamBody = false) {
     if (WiFi.status() != WL_CONNECTED) return "Wi-Fi not connected";
     if (time(nullptr) < 1700000000) return "Waiting for NTP time";
     tls.useBuiltinCACertBundle();
@@ -69,6 +104,7 @@ struct Request {
     http.setTimeout(15000);
     http.setUserAgent("AeroLights-Cube/" FW_VERSION);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    if (streamBody) http.useHTTP10(true);
     if (!http.begin(tls,url)) return "HTTPS initialization failed";
     int status = http.GET();
     if (status != HTTP_CODE_OK) return "GitHub HTTP " + String(status);
@@ -89,10 +125,11 @@ inline String lookup(Release &out, bool includeNotes = false) {
   DeserializationError parsed = DeserializationError::InvalidInput;
   for (int attempt = 0; attempt < 2 && parsed; ++attempt) {
     Request req;
-    String error = req.get(API);
+    String error = req.get(API,true);
     if (error.length()) return error;
     doc.clear();
-    parsed = deserializeJson(doc,req.http.getString(),DeserializationOption::Filter(filter));
+    Body body(req.http.getStream());
+    parsed = deserializeJson(doc,body,DeserializationOption::Filter(filter));
   }
   if (parsed) return String("Invalid release metadata (") + parsed.c_str() + ")";
   String tag = doc["tag_name"] | "";
