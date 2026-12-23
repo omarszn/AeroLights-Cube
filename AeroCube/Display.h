@@ -156,7 +156,20 @@ constexpr uint32_t sweepMs = 4000;
 inline int scopeX(float east) { return 120 + int(lroundf(east * scopeHalf)); }
 inline int scopeY(float south) { return 120 + int(lroundf(south * scopeHalf)); }
 void sweepScope(float angle) {
+  // The scope is composed in RGB332 values. An RGB565 sprite stores them through
+  // a lookup table (high byte first, as the sprite keeps its pixels).
+  const bool deep = frame.getColorDepth() == 16;
+  static uint16_t lift[256];
+  static bool lifted = false;
+  if (!lifted) {
+    for (int v=0; v<256; v++) {
+      const uint16_t c = uint16_t(((v>>5)*31/7)<<11 | ((v>>2&7)*63/7)<<5 | (v&3)*31/3);
+      lift[v] = uint16_t(c<<8 | c>>8);
+    }
+    lifted = true;
+  }
   uint8_t *pixels = static_cast<uint8_t *>(frame.getPointer());
+  uint16_t *deepPixels = static_cast<uint16_t *>(frame.getPointer());
   // The loop task can replace the map between frames; read the pointer once.
   const uint8_t *map = mapPixels;
   const int sx = lroundf(256*sinf(angle)), sy = -lroundf(256*cosf(angle));
@@ -170,6 +183,7 @@ void sweepScope(float angle) {
   for (int y=-120; y<120; ++y) {
     const int row = coord[y+120]*200;
     uint8_t *dest = pixels + (y+120)*240;
+    uint16_t *deepDest = deepPixels + (y+120)*240;
     for (int x=-120; x<120; ++x) {
       uint8_t value = 0;
       if (map) {
@@ -184,7 +198,8 @@ void sweepScope(float angle) {
         const int fade=16-(behind*8/along);
         value += 4*((fade+((x&1)*2+(y&1)))/4);
       }
-      *dest++ = value;
+      if (deep) *deepDest++ = lift[value];
+      else *dest++ = value;
     }
   }
   for (int a=0;a<360;a+=6) {  // dashed half-range ring
@@ -269,138 +284,146 @@ void drawRadar() {
 }
 
 // Square aviator dial. Angles are clockwise from twelve. A point at
-// "radius" r lies on the square of half-size r, not on a circle.
-constexpr uint16_t ORANGE = 0xFD20, BLUE = 0x34DF, RED = 0xF8A2;
-void squarePoint(float degrees, float half, int &x, int &y) {
+// "radius" r lies on the square of half-size r, not on a circle. Everything is
+// drawn anti-aliased on an RGB565 sprite (or at reduced precision on RGB332).
+constexpr uint16_t ORANGE = 0xFD20, BLUE = 0x34DF, RED = 0xF8A2, FACE = 0x10A2;
+void squarePoint(float degrees, float half, float &x, float &y) {
   const float s=sinf(radians(degrees)), c=-cosf(radians(degrees));
   const float m=fmaxf(fabsf(s),fabsf(c));
-  x=120+int(lroundf(s/m*half));
-  y=120+int(lroundf(c/m*half));
+  x=120+s/m*half;
+  y=120+c/m*half;
 }
-void dialPoint(float degrees, float r, int cx, int cy, int &x, int &y) {
-  x=cx+int(lroundf(sinf(radians(degrees))*r));
-  y=cy-int(lroundf(cosf(radians(degrees))*r));
+void dialPoint(float degrees, float r, float cx, float cy, float &x, float &y) {
+  x=cx+sinf(radians(degrees))*r;
+  y=cy-cosf(radians(degrees))*r;
 }
-void pointer(float degrees, int tip, int base, float spread, int cx, int cy, uint16_t color) {
-  int x0,y0,x1,y1,x2,y2;
+void stroke(float x0, float y0, float x1, float y1, float width, uint16_t color) {
+  frame.drawWideLine(x0,y0,x1,y1,width,color);
+}
+// Filled triangle with smoothed edges.
+void polygon(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t color) {
+  frame.fillTriangle(lroundf(x0),lroundf(y0),lroundf(x1),lroundf(y1),lroundf(x2),lroundf(y2),color);
+  stroke(x0,y0,x1,y1,1.2f,color);
+  stroke(x1,y1,x2,y2,1.2f,color);
+  stroke(x2,y2,x0,y0,1.2f,color);
+}
+void pointer(float degrees, float tip, float base, float spread, float cx, float cy, uint16_t color) {
+  float x0,y0,x1,y1,x2,y2;
   dialPoint(degrees,tip,cx,cy,x0,y0);
   dialPoint(degrees-spread,base,cx,cy,x1,y1);
   dialPoint(degrees+spread,base,cx,cy,x2,y2);
-  frame.fillTriangle(x0,y0,x1,y1,x2,y2,color);
+  polygon(x0,y0,x1,y1,x2,y2,color);
 }
-void hand(float degrees, int length, int width, uint16_t color) {
+// Tapered sword hand with a dark edge so it stays legible over the readouts.
+void hand(float degrees, float length, float baseRadius, float tipRadius, uint16_t color) {
   const float x=sinf(radians(degrees)), y=-cosf(radians(degrees));
-  const int dx=int(lroundf(-y*width)), dy=int(lroundf(x*width));
-  const int bx=120+int(lroundf(x*(length-14))), by=120+int(lroundf(y*(length-14)));
-  frame.fillTriangle(120,120,bx-dx,by-dy,bx+dx,by+dy,color);
-  frame.fillTriangle(120+int(lroundf(length*x)),120+int(lroundf(length*y)),bx-dx,by-dy,bx+dx,by+dy,color);
+  frame.drawWedgeLine(120-x*8,120-y*8,120+x*length,120+y*length,baseRadius+1.6f,tipRadius+1.6f,TFT_BLACK);
+  frame.drawWedgeLine(120-x*8,120-y*8,120+x*length,120+y*length,baseRadius,tipRadius,color);
 }
 void subdial(int cx, int cy, int r) {
-  frame.fillCircle(cx,cy,r,0x10A2);
-  frame.drawCircle(cx,cy,r,DIM);
+  frame.fillSmoothCircle(cx,cy,r,DIM,TFT_BLACK);
+  frame.fillSmoothCircle(cx,cy,r-1,FACE,DIM);
 }
 void drawClock() {
   using namespace Instrument;
+  using Smooth::Align;
   time_t now=time(nullptr),local=now+lroundf(cfg.tz*3600);
   struct tm z,t;
   gmtime_r(&now,&z);
   gmtime_r(&local,&t);
   const bool synced=timeReady();
   const bool wx = weatherTime && millis()-weatherTime < 1800000;
+  float x0,y0,x1,y1,x2,y2;
+
   // Minute track and 24-hour GMT bezel follow the square panel.
   for (int i=0;i<60;i++) {
-    int x0,y0,x1,y1;
-    squarePoint(i*6,i%5 ? 103 : 100,x0,y0);
+    squarePoint(i*6,i%5 ? 103 : 99,x0,y0);
     squarePoint(i*6,107,x1,y1);
-    frame.drawLine(x0,y0,x1,y1,i%5 ? DIM : WHITE);
+    stroke(x0,y0,x1,y1,i%5 ? 1.0f : 2.2f,i%5 ? DIM : WHITE);
   }
   for (int h=2;h<24;h+=2) {
-    int x,y;
-    squarePoint(h*15,85,x,y);
+    squarePoint(h*15,86,x0,y0);
     char n[4];
     snprintf(n,sizeof(n),"%02d",h);
-    label(n,x,y,WHITE,MC_DATUM);
+    Smooth::draw(Smooth::tiny,n,lroundf(x0),lroundf(y0),WHITE,Align::Center);
   }
   // Aircraft at 24.
-  frame.fillTriangle(120,20,117,34,123,34,WHITE);
-  frame.fillTriangle(120,25,108,31,132,31,WHITE);
-  frame.fillTriangle(120,31,114,36,126,36,WHITE);
+  stroke(120,19,120,38,3.6f,WHITE);
+  frame.drawWedgeLine(120,28,106,34,2.4f,0.8f,WHITE);
+  frame.drawWedgeLine(120,28,134,34,2.4f,0.8f,WHITE);
+  frame.drawWedgeLine(120,36,113,39,1.6f,0.7f,WHITE);
+  frame.drawWedgeLine(120,36,127,39,1.6f,0.7f,WHITE);
   if (synced) {  // GMT pointer on the 24-hour scale
-    int x0,y0,x1,y1,x2,y2;
     const float gmt=(z.tm_hour+z.tm_min/60.f)*15;
-    squarePoint(gmt,95,x0,y0);
-    squarePoint(gmt-3,107,x1,y1);
-    squarePoint(gmt+3,107,x2,y2);
-    frame.fillTriangle(x0,y0,x1,y1,x2,y2,ORANGE);
+    squarePoint(gmt,98,x0,y0);
+    squarePoint(gmt-3.5f,108,x1,y1);
+    squarePoint(gmt+3.5f,108,x2,y2);
+    polygon(x0,y0,x1,y1,x2,y2,ORANGE);
   }
 
   // Sky condition, oktas from the METAR or Open-Meteo cloud cover.
-  subdial(120,66,20);
+  subdial(120,64,19);
   for (int o=0;o<=8;o++) {
-    int x0,y0,x1,y1;
-    dialPoint(-120+o*30,15,120,66,x0,y0);
-    dialPoint(-120+o*30,19,120,66,x1,y1);
-    frame.drawLine(x0,y0,x1,y1,wx && weather.oktas>=o ? CYAN : GRID);
+    dialPoint(-120+o*30,14,120,64,x0,y0);
+    dialPoint(-120+o*30,18,120,64,x1,y1);
+    stroke(x0,y0,x1,y1,1.6f,wx && weather.oktas>=o ? CYAN : GRID);
   }
-  if (wx && weather.oktas==0) frame.fillCircle(120,66,7,AMBER);
+  if (wx && weather.oktas==0) frame.fillSmoothCircle(120,64,7,AMBER,FACE);
   else {
     const uint16_t cloud = wx && weather.oktas>=0 ? WHITE : DIM;
-    frame.fillCircle(114,69,5,cloud);
-    frame.fillCircle(121,64,7,cloud);
-    frame.fillCircle(127,69,5,cloud);
-    frame.fillRect(114,69,14,6,cloud);
+    frame.fillSmoothCircle(114,67,4,cloud,FACE);
+    frame.fillSmoothCircle(120,62,6,cloud,FACE);
+    frame.fillSmoothCircle(126,67,4,cloud,FACE);
+    frame.fillRect(114,67,13,5,cloud);
   }
-  label(wx ? "Q"+String(weather.pressure,0) : String("Q----"),120,98,CYAN,MC_DATUM);
+  Smooth::draw(Smooth::mid,wx ? "Q"+String(weather.pressure,0) : String("Q----"),120,95,CYAN,Align::Center);
 
   // Wind: the arrow points to where the wind comes from.
-  subdial(70,122,22);
+  subdial(68,124,22);
   for (int a=0;a<360;a+=90) {
-    int x0,y0,x1,y1;
-    dialPoint(a,17,70,122,x0,y0);
-    dialPoint(a,21,70,122,x1,y1);
-    frame.drawLine(x0,y0,x1,y1,WHITE);
+    dialPoint(a,17,68,124,x0,y0);
+    dialPoint(a,21,68,124,x1,y1);
+    stroke(x0,y0,x1,y1,1.6f,WHITE);
   }
-  pointer(0,21,16,10,70,122,ORANGE);
-  if (wx && weather.direction>=0) pointer(weather.direction,21,11,16,70,122,CYAN);
-  label(wx ? String(weather.wind) : String("--"),70,116,WHITE,MC_DATUM);
-  text("KT",70,132,DIM,2,MC_DATUM);
+  pointer(0,21,16,10,68,124,ORANGE);
+  if (wx && weather.direction>=0) pointer(weather.direction,21,12,18,68,124,CYAN);
+  Smooth::draw(Smooth::mid,wx ? String(weather.wind) : String("--"),68,119,WHITE,Align::Center);
+  Smooth::draw(Smooth::tiny,"KT",68,133,DIM,Align::Center);
 
   // Temperature arc, -10 to 50 C, cold to hot.
-  subdial(170,122,22);
+  subdial(172,124,22);
   for (int i=0;i<=12;i++) {
-    int x0,y0,x1,y1;
     const float a=-135+i*22.5f;
-    dialPoint(a,16,170,122,x0,y0);
-    dialPoint(a,20,170,122,x1,y1);
-    frame.drawLine(x0,y0,x1,y1,i<3 ? BLUE : i<7 ? GREEN : i<10 ? AMBER : RED);
+    dialPoint(a,16,172,124,x0,y0);
+    dialPoint(a,20,172,124,x1,y1);
+    stroke(x0,y0,x1,y1,1.8f,i<3 ? BLUE : i<7 ? GREEN : i<10 ? AMBER : RED);
   }
-  if (wx) pointer(-135+(constrain(weather.temp,-10.f,50.f)+10)*4.5f,21,13,12,170,122,WHITE);
-  label(wx ? String(weather.temp,0)+"`" : String("--"),170,116,WHITE,MC_DATUM);
-  text(wx ? String(weather.humidity,0)+"%" : String("RH"),170,132,DIM,2,MC_DATUM);
+  if (wx) pointer(-135+(constrain(weather.temp,-10.f,50.f)+10)*4.5f,23,15,7,172,124,WHITE);
+  Smooth::draw(Smooth::mid,wx ? String(weather.temp,0)+"`" : String("--"),172,119,WHITE,Align::Center);
+  Smooth::draw(Smooth::tiny,wx ? String(weather.humidity,0)+"%" : String("RH"),172,133,DIM,Align::Center);
 
   char zulu[8];
   snprintf(zulu,sizeof(zulu),"%02d%02dZ",z.tm_hour,z.tm_min);
-  label(synced ? zulu : "----Z",120,139,CYAN,MC_DATUM);
-  constexpr int w=18,h=28,weight=4,top=148,left=63;
-  pairDigits(synced?t.tm_hour:-1,left,top,w,h,weight,WHITE);
-  frame.fillRect(left+44,top+8,4,4,WHITE);
-  frame.fillRect(left+44,top+h-12,4,4,WHITE);
-  pairDigits(synced?t.tm_min:-1,left+51,top,w,h,weight,WHITE);
-  char seconds[4];
+  Smooth::draw(Smooth::mid,synced ? zulu : "----Z",120,140,CYAN,Align::Center);
+
+  // Local time with seconds beside it, then the date.
+  char clock[8],seconds[4];
+  snprintf(clock,sizeof(clock),"%02d:%02d",t.tm_hour,t.tm_min);
   snprintf(seconds,sizeof(seconds),"%02d",t.tm_sec);
-  label(synced ? seconds : "--",left+96,top+16,DIM);
+  const int span=Smooth::textWidth(Smooth::big,"00:00")+6+Smooth::textWidth(Smooth::tiny,"00");
+  const int left=120-span/2;
+  Smooth::draw(Smooth::big,synced ? clock : "--:--",left,168,WHITE);
+  Smooth::draw(Smooth::tiny,synced ? seconds : "--",left+span,176,0xAD55,Align::Right);
   char day[16];
   strftime(day,sizeof(day),"%a %d %b",&t);
-  label(synced ? day : "SYNCING",120,187,synced?WHITE:AMBER,MC_DATUM);
+  Smooth::draw(Smooth::mid,synced ? day : "SYNCING",120,191,synced?WHITE:AMBER,Align::Center);
 
   if (synced) {
     const float minute=t.tm_min+t.tm_sec/60.f, hour=(t.tm_hour%12)*30+minute/2;
-    hand(hour,56,6,TFT_BLACK);
-    hand(hour,54,4,WHITE);
-    hand(minute*6,84,4,TFT_BLACK);
-    hand(minute*6,82,3,WHITE);
-    frame.fillCircle(120,120,5,TFT_BLACK);
-    frame.fillCircle(120,120,3,ORANGE);
+    hand(hour,56,3.6f,1.6f,WHITE);
+    hand(minute*6,84,2.8f,1.1f,WHITE);
+    frame.fillSmoothCircle(120,120,6,TFT_BLACK);
+    frame.fillSmoothCircle(120,120,3,ORANGE);
   }
 }
 

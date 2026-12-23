@@ -189,14 +189,15 @@ void sendPreview() {
   bool sample=previewApp==ND && !live() && server.arg("sample")=="1";
   server.sendHeader("Cache-Control","no-store");
   server.sendHeader("X-Sample",sample?"1":"0");
-  server.setContentLength(240*240);
+  const size_t total=240*240*(frame.getColorDepth()/8);  // RGB332 or big-endian RGB565
+  server.setContentLength(total);
   server.send(200,"application/octet-stream","");
   // Copy short strips under the frame lock and send them unlocked, so a slow
   // browser never holds up the panel. Each strip comes from a finished frame.
   // Anything but a finished frame of this app is repainted: the same buffer
   // holds the private startup key before the first app frame.
   static uint8_t strip[4800];
-  for (size_t at=0; at<240*240; at+=sizeof(strip)) {
+  for (size_t at=0; at<total; at+=sizeof(strip)) {
     {
       FrameGuard guard;
       if (sample || shownApp != previewApp) {
@@ -408,6 +409,7 @@ void sendDiagnostics() {
   d["chip"] = ESP.getChipModel();
   d["revision"] = ESP.getChipRevision();
   d["flash"] = ESP.getFlashChipSize();
+  d["depth"] = displayReady ? frame.getColorDepth() : 0;
   d["heap"] = ESP.getFreeHeap();
   d["largest"] = ESP.getMaxAllocHeap();
   d["psram"] = ESP.getPsramSize();

@@ -11,7 +11,7 @@
 #include <time.h>
 
 // Single source of truth for both sketches and the release workflow.
-#define FW_VERSION "2.3.1"
+#define FW_VERSION "2.4.0"
 #define AERO_OWNER "omarszn"
 #define AERO_PROJECT "AeroLights-Cube"
 #define GITHUB_REPO AERO_OWNER "/" AERO_PROJECT
@@ -80,16 +80,21 @@ struct Request {
 // On an equal or older version leave url empty, even if an asset is present.
 inline String lookup(Release &out, bool includeNotes = false) {
   out = Release{};
-  Request req;
-  String error = req.get(API);
-  if (error.length()) return error;
   JsonDocument filter, doc;
   filter["tag_name"] = true;
   if (includeNotes) filter["body"] = true;
   for (const char *key : {"name","browser_download_url","size","digest"})
     filter["assets"][0][key] = true;
-  if (deserializeJson(doc,req.http.getString(),DeserializationOption::Filter(filter)))
-    return "Invalid release metadata";
+  // A truncated or low-memory read is usually transient: try once more.
+  DeserializationError parsed = DeserializationError::InvalidInput;
+  for (int attempt = 0; attempt < 2 && parsed; ++attempt) {
+    Request req;
+    String error = req.get(API);
+    if (error.length()) return error;
+    doc.clear();
+    parsed = deserializeJson(doc,req.http.getString(),DeserializationOption::Filter(filter));
+  }
+  if (parsed) return String("Invalid release metadata (") + parsed.c_str() + ")";
   String tag = doc["tag_name"] | "";
   unsigned long parts[3];
   if (!versionParts(tag,parts)) return "Expected a vX.Y.Z release";

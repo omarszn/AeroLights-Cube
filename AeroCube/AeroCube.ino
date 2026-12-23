@@ -356,14 +356,26 @@ void initTouch() {
   }
 }
 
+constexpr uint32_t DEEP_MIN_FREE = 100000, DEEP_MIN_BLOCK = 60000;
 void initDisplay() {
   ledcAttach(BACKLIGHT_PIN, 5000, 8);
   setBacklight(0);
   tft.init();
   tft.setRotation(PANEL_ROTATION);
-  // RGB332 uses 57,600 bytes. Leave room for TLS on boards without PSRAM.
-  frame.setColorDepth(8);
+  // RGB565 (115,200 bytes) gives smooth anti-aliased graphics, but boards without
+  // PSRAM must still keep room for TLS and the HTTPS worker. Use it only when a
+  // generous margin remains, otherwise fall back to RGB332 (57,600 bytes).
+  frame.setColorDepth(16);
   displayReady = frame.createSprite(240, 240) != nullptr;
+  if (displayReady && !setupMode &&
+      (ESP.getFreeHeap() < DEEP_MIN_FREE || ESP.getMaxAllocHeap() < DEEP_MIN_BLOCK)) {
+    frame.deleteSprite();
+    displayReady = false;
+  }
+  if (!displayReady) {
+    frame.setColorDepth(8);
+    displayReady = frame.createSprite(240, 240) != nullptr;
+  }
   if (!displayReady) return; // keep serving recovery and diagnostics without SPI
   showNetwork(setupMode ? AP_NAME : "aerocube.local",
               (setupMode ? WiFi.softAPIP() : WiFi.localIP()).toString(),setupMode);

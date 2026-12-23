@@ -1,4 +1,43 @@
 #pragma once
+#include "ClockFonts.h"
+
+// Anti-aliased lettering for the clock. Each glyph is an 8-bit coverage mask
+// that is blended over whatever is already in the sprite, so no font library,
+// file system or allocation is involved. y is the vertical centre of capitals.
+namespace Smooth {
+enum class Align : uint8_t { Left, Center, Right };
+inline const Glyph *find(const Face &face, char c) {
+  if (c>='a' && c<='z') c-=32;
+  for (int i=0;i<face.count;i++) if (face.glyph[i].code==uint8_t(c)) return &face.glyph[i];
+  return nullptr;
+}
+inline int textWidth(const Face &face, const String &s) {
+  int w=0;
+  for (unsigned i=0;i<s.length();++i) if (const Glyph *g=find(face,s[i])) w+=g->advance;
+  return w;
+}
+inline void draw(const Face &face, const String &s, int x, int y, uint16_t color, Align align=Align::Left) {
+  if (align==Align::Center) x-=textWidth(face,s)/2;
+  else if (align==Align::Right) x-=textWidth(face,s);
+  const int baseline=y+face.cap/2;
+  for (unsigned i=0;i<s.length();++i) {
+    const Glyph *g=find(face,s[i]);
+    if (!g) continue;
+    const uint8_t *alpha=face.alpha+g->offset;
+    for (int row=0;row<g->h;row++) {
+      const int py=baseline-g->dy+row;
+      if (py<0 || py>=240) continue;
+      for (int col=0;col<g->w;col++) {
+        const uint8_t a=alpha[row*g->w+col];
+        const int px=x+g->dx+col;
+        if (!a || px<0 || px>=240) continue;
+        frame.drawPixel(px,py,a>=250 ? color : frame.alphaBlend(a,color,frame.readPixel(px,py)));
+      }
+    }
+    x+=g->advance;
+  }
+}
+}
 
 // Square instrument lettering, two physical pixels per stroke. Fixed pitch
 // keeps columns still when numbers change. Each row uses the low five bits.

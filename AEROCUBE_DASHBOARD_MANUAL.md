@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.3.1
+# AeroCube dashboard and recovery · v2.4.0
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -125,6 +125,9 @@ Open [Diagnostics](http://aerocube.local/diagnostics) or
 [hotspot diagnostics](http://192.168.4.1/diagnostics). **Refresh readings**
 samples the hardware again. Check flash size, partition offsets and capacities,
 free heap, PSRAM, reset cause, early faults and touch reading against baseline.
+**Screen buffer** reads *16-bit smooth* when the cube had enough memory for the
+anti-aliased display, or *8-bit (low memory)* when it kept the smaller buffer to
+leave room for HTTPS and updates. Both draw the same screens.
 A framebuffer is not proof of a working TFT. Recovery deliberately skips the
 TFT and touch sensor, so their readings are unavailable there.
 
