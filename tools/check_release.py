@@ -1,4 +1,4 @@
-"""Run before building and again with --binaries to verify both release images."""
+"""Validate the channel and optionally verify or package both Arduino images."""
 
 import argparse
 from pathlib import Path
@@ -24,7 +24,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag")
     parser.add_argument("--binaries", type=Path)
+    parser.add_argument("--package-from", type=Path, help="Arduino build directory containing lights/ and cube/")
     args = parser.parse_args()
+    if args.package_from and not args.binaries:
+        parser.error("--package-from needs --binaries as the destination")
+    images = {}
     lib = ROOT / "libraries/AeroLightsOTA"
     header = (lib / "src/AeroLightsOTA.h").read_text(encoding="utf-8")
     macros = dict(re.findall(r'^#define (\w+) "([^"]+)"$', header, re.M))
@@ -46,13 +50,24 @@ def main():
                                                      "setInsecure(", "jsonFindBinDownloadUrl")),
                     f"Legacy updater in {source}")
         if args.binaries:
-            image = (args.binaries / filename).read_bytes()
+            source = args.binaries / filename
+            if args.package_from:
+                subdir = "lights" if board == "AircraftLights" else "cube"
+                source = args.package_from / subdir / f"{board}.ino.bin"
+            require(source.is_file(), f"Missing application: {source}")
+            image = source.read_bytes()
             require(len(image) > 24 and image[0] == 0xE9, f"{filename}: not an ESP application")
             require(struct.unpack_from("<H", image, 12)[0] == chip_id, f"{filename}: wrong chip")
             require(API.encode() in image and filename.encode() in image, f"{filename}: wrong OTA destination")
             require(not any(other.encode() in image for other, *_ in TARGETS.values() if other != filename),
                     f"{filename}: contains the other board's asset name")
+            images[filename] = image
         print(f"{board}: {hostname}.local:{port} -> {REPOSITORY} v{version} / {filename}")
+    if args.package_from:
+        # Do not publish a partial pair if validation of either application fails.
+        args.binaries.mkdir(parents=True, exist_ok=True)
+        for filename, image in images.items():
+            (args.binaries / filename).write_bytes(image)
 
 
 if __name__ == "__main__":

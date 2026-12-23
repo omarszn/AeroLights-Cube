@@ -39,10 +39,7 @@ jobs:
           arduino-cli compile --libraries "$PWD/libraries" \
             --fqbn "esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB" \
             --output-dir build/cube AeroCube
-          mkdir -p release
-          cp build/lights/AircraftLights.ino.bin release/AircraftLights-ESP32S3.bin
-          cp build/cube/AeroCube.ino.bin release/AeroCube-ESP32.bin
-          python3 tools/check_release.py --binaries release
+          python3 tools/check_release.py --package-from build --binaries release
       - uses: actions/upload-artifact@v4
         with:
           name: AeroLights-Cube
