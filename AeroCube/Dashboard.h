@@ -194,10 +194,10 @@ void sendPreview() {
   server.sendHeader("X-Sample",sample?"1":"0");
   server.setContentLength(240*240*2);  // big-endian RGB565
   server.send(200,"application/octet-stream","");
-  // Paint only a ten-row strip under the frame lock and send it unlocked, so
+  // Paint only a four-row strip under the frame lock and send it unlocked, so
   // neither painting nor a slow browser holds up the panel. Strips are always
   // freshly painted: the sprite may hold the private startup key screen.
-  static uint8_t strip[4800];
+  uint8_t strip[1920];
   constexpr int rows = sizeof(strip)/480;
   for (int row=0; row<240; row+=rows) {
     {

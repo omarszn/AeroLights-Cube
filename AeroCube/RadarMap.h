@@ -12,6 +12,7 @@ void selectMap() {
   ++mapGeneration;
   mapPixels = nullptr;
   mapReceived = 0;
+  if (customMap) { free(customMap); customMap = nullptr; }
   if (fabsf(cfg.lat-Atlas::lat)>0.00001f || fabsf(cfg.lon-Atlas::lon)>0.00001f) return;
   for (unsigned i=0; i<sizeof(Atlas::ranges)/sizeof(Atlas::ranges[0]); ++i) {
     if (Atlas::ranges[i]==cfg.radius) {

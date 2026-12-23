@@ -289,7 +289,7 @@ void renderTask(void *) {
       FrameGuard guard;
       if (!displayPaused()) drawApp();
     }
-    const uint32_t period = activeApp==RADAR ? 40 : activeApp==ND ? 50 : 100;
+    const uint32_t period = activeApp==RADAR ? 50 : activeApp==ND ? 50 : 100;
     const uint32_t spent = millis()-started;
     delay(spent+RENDER_IDLE_MS < period ? period-spent : RENDER_IDLE_MS);
   }

@@ -1,11 +1,11 @@
 #pragma once
 
-// The panel is composed in two 240x120 RGB565 bands through one 57,600-byte
+// The panel is composed in four 240x60 RGB565 bands through one 28,800-byte
 // sprite. A full RGB565 frame would need 115,200 bytes, which leaves boards
 // without PSRAM too little memory for TLS. Screen code draws in panel
 // coordinates through `gfx`, which shifts everything into the current band;
 // the sprite clips whatever falls outside it.
-constexpr int BAND_ROWS = 120;
+constexpr int BAND_ROWS = 60;
 uint32_t frameMs;   // one timestamp per composed frame, so bands always match
 time_t frameTime;
 

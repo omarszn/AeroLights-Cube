@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.3
+# AeroCube dashboard and recovery · v2.5.4
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -55,8 +55,8 @@ erase the device key or change the lights. The lights have their own IP and
     and QNH at the desk, and heading, ground speed and altitude in MSFS. The
     centre shows a wind arrow at the desk or track and next waypoint in MSFS.
     The bottom rows show weather, the date, signal, free memory and version.
-- Every screen is drawn in 16-bit colour in two halves through a 57.6 KB
-  buffer, which leaves enough memory for HTTPS and updates.
+- Every screen is drawn in 16-bit colour in four bands through a 28.8 KB
+  buffer, which leaves memory free for HTTPS and updates.
 - **Hold the top for 0.8 seconds** to switch once: clock → navigation →
   radar → clock. A cyan bar fills along the bottom while you hold. Lift
   your finger before the next gesture. Use the dashboard slider for brightness.
@@ -142,9 +142,8 @@ Open [Diagnostics](http://aerocube.local/diagnostics) or
 [hotspot diagnostics](http://192.168.4.1/diagnostics). **Refresh readings**
 samples the hardware again. Check flash size, partition offsets and capacities,
 free heap, PSRAM, reset cause, early faults and touch reading against baseline.
-**Screen buffer** reads *16-bit smooth* when the cube had enough memory for the
-anti-aliased display, or *8-bit (low memory)* when it kept the smaller buffer to
-leave room for HTTPS and updates. Both draw the same screens.
+**Screen buffer** reads *16-bit, four bands* when the display buffer was
+allocated, or *none* if it could not be created.
 A framebuffer is not proof of a working TFT. Recovery deliberately skips the
 TFT and touch sensor, so their readings are unavailable there.
 
