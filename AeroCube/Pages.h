@@ -104,7 +104,7 @@ h1 svg{color:var(--accent);width:32px;height:32px}
 .deck{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:22px;align-items:center;border-radius:18px}
 .display{background:#070a0e;border:1px solid #263646;border-radius:14px;padding:14px;min-width:0;text-align:center}
 .display .row{font:600 11px/1.5 monospace;letter-spacing:1.1px;color:var(--muted);text-transform:uppercase}
-#mode{color:#66e7ac}.display canvas{display:block;width:min(100%,312px);aspect-ratio:1;margin:14px auto;background:black;border-radius:10px;image-rendering:pixelated}
+#mode{color:#66e7ac}.display canvas{display:block;width:min(100%,312px);aspect-ratio:1;margin:14px auto;background:black;border-radius:10px}
 #screenInfo{font-size:13px;color:var(--muted);min-height:1.5em}
 .app{display:flex;align-items:center;gap:14px;padding:12px 15px;text-align:left;background:#101620;border-radius:10px}
 .app b{font-size:15px;display:block}.app small{font-weight:400}.app svg{color:var(--muted)}
@@ -179,11 +179,17 @@ const names=['','MSFS ND ARC','Live ADS-B Radar','Aviation Clock'];
 function companion(host){$('companion').hidden=!host;$('companion').href='http://'+host+'/'}
 const ctx=$('screen').getContext('2d'),image=ctx.createImageData(240,240);
 function showPixels(raw){
- if(raw.length!==57600)throw Error('Incomplete screen');
- for(let i=0;i<raw.length;i++){
+ // 57,600 bytes: RGB332. 115,200 bytes: big-endian RGB565.
+ if(raw.length!==57600&&raw.length!==115200)throw Error('Incomplete screen');
+ if(raw.length===57600)for(let i=0;i<raw.length;i++){
   const c=raw[i],j=i*4;
   image.data[j]=(c>>5)*255/7;image.data[j+1]=((c>>2)&7)*255/7;
   image.data[j+2]=(c&3)*85;image.data[j+3]=255;
+ }
+ else for(let i=0;i<57600;i++){
+  const c=raw[2*i]<<8|raw[2*i+1],j=i*4;
+  image.data[j]=(c>>11)*255/31;image.data[j+1]=((c>>5)&63)*255/63;
+  image.data[j+2]=(c&31)*255/31;image.data[j+3]=255;
  }
  ctx.putImageData(image,0,0);
 }
@@ -439,7 +445,7 @@ async function refresh(){
   const d=await api('/api/diagnostics');
   showPad(d);
   put('unit',`v${d.version} · ${d.mode} · ${d.ip}`);
-  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Free heap',bytes(d.heap)],
+  facts('facts',[['Chip',`${d.chip} · rev ${d.revision}`],['Flash',bytes(d.flash)],['Screen buffer',d.depth===16?'16-bit smooth':d.depth===8?'8-bit (low memory)':'none'],['Free heap',bytes(d.heap)],
    ['Largest block',bytes(d.largest)],['PSRAM free / total',`${bytes(d.freePsram)} / ${bytes(d.psram)}`],
    ['Reset',d.reset],['Uptime',`${d.uptime} s`],['Startup',d.boot],['Early faults',d.crashes],['Display',d.display],
    ['Touch',d.pin===undefined?'Unavailable':d.sensitivity===undefined?`GPIO ${d.pin} · ${d.touch} / baseline ${d.baseline}`:'Live readings above']]);
