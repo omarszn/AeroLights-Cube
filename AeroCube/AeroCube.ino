@@ -100,12 +100,8 @@ struct FrameGuard {
 #include "Canvas.h"
 #include "RadarMap.h"
 
-uint8_t previewApp;
-uint32_t previewAt, nextRadar;
+uint32_t nextRadar;
 String radarStatus = "Idle";
-bool viewing(App app) {
-  return activeApp == app || (previewApp == app && millis()-previewAt < 4000);
-}
 void resetRadar() {
   radarTime = nextRadar = 0;
   radarStatus = "Idle";

@@ -182,43 +182,6 @@ bool editable() {
   if (installing() || webBusy || ideBusy) { reject("Firmware installation in progress",409); return false; }
   return true;
 }
-void sendPreview() {
-  if (!editable()) return;
-  double app;
-  if (!numberArg("app",1,3,app,true)) return reject("Invalid preview");
-  if (!displayReady) return reject("Display buffer unavailable",503);
-  previewApp=uint8_t(app);
-  previewAt=millis();
-  bool sample=previewApp==ND && !live() && server.arg("sample")=="1";
-  server.sendHeader("Cache-Control","no-store");
-  server.sendHeader("X-Sample",sample?"1":"0");
-  server.setContentLength(240*240*2);  // big-endian RGB565
-  server.send(200,"application/octet-stream","");
-  // Paint only a four-row strip under the frame lock and send it unlocked, so
-  // neither painting nor a slow browser holds up the panel. Strips are always
-  // freshly painted: the sprite may hold the private startup key screen.
-  const uint32_t previewMs = millis();
-  const time_t previewTime = time(nullptr);
-  const uint32_t previewHeap = heapFree();
-  uint8_t strip[1920];
-  constexpr int rows = sizeof(strip)/480;
-  for (int row=0; row<240; row+=rows) {
-    {
-      FrameGuard guard;
-      frameMs = previewMs;
-      frameTime = previewTime;
-      frameHeap = previewHeap;
-      gfx.top = row/BAND_ROWS*BAND_ROWS;
-      gfx.clip(row,row+rows);
-      paintScreen(previewApp,sample);
-      gfx.unclip();
-      memcpy(strip,static_cast<const uint8_t *>(frame.getPointer())+(row-gfx.top)*480,sizeof(strip));
-      gfx.top = 0;
-    }
-    if (!server.client().connected()) return;
-    server.sendContent(reinterpret_cast<const char *>(strip),sizeof(strip));
-  }
-}
 
 // Custom basemaps arrive in small strips to keep heap use bounded during TLS.
 // Never show a partial tile or a result for the previous center/radius.
@@ -492,7 +455,6 @@ void dashboardRoutes() {
   maintenanceRoutes();
   server.on("/",HTTP_GET,[](){ if (authorized()) page(DASHBOARD_PAGE); });
   server.on("/status",HTTP_GET,sendStatus);
-  server.on("/screen",HTTP_GET,sendPreview);
   server.on("/map.js",HTTP_GET,[](){
     if (!authorized()) return;
     server.sendHeader("Cache-Control","no-cache");

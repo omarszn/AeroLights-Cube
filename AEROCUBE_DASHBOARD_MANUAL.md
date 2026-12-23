@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.5
+# AeroCube dashboard and recovery · v2.5.6
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -31,11 +31,10 @@ erase the device key or change the lights. The lights have their own IP and
 ## Preview and controls
 
 - Select **Aviation clock**, **Aircraft radar** or **MSFS navigation** to see
-  a live 240×240 preview. The cube renders the preview without changing its
-  panel. **Show on cube** changes the display and saves the startup choice.
-  **Make startup app** pins an automatically selected app. A sample flight
-  is available when MSFS is offline; it is explicitly labeled and never
-  appears on the physical screen or the lights.
+  an example 240×240 preview drawn locally in the browser using your selected
+  theme, colour and range. The cube never streams its screen buffer out over
+  Wi-Fi. **Show on cube** changes the display and saves the startup choice.
+  **Make startup app** pins an automatically selected app.
 - The aviator clock is a square pilot's-watch dial. Hands show local time.
   The square bezel is a 24-hour scale with an orange GMT pointer for UTC.
   Subdials show sky cover in oktas, wind (cyan arrow = direction the wind

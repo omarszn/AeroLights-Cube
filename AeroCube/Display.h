@@ -482,17 +482,13 @@ void drawAviator() {
 
 #include "ClockThemes.h"
 
-// Paints the current band (gfx.top). A remote preview reuses the sprite but
-// never pushes to the physical panel.
-void paintScreen(uint8_t app, bool sample=false) {
+// Paints the current band (gfx.top) for the active screen.
+void paintScreen(uint8_t app) {
   frame.fillSprite(TFT_BLACK);
-  if (app == ND && sample) {
-    const Flight example{226,250,211,13.7f,258,12000,"DUBAI",{true,true,true,false}};
-    drawND(example,true);
-  } else if (app == ND) drawND(flight,live());
+  if (app == ND) drawND(flight,live());
   else if (app == RADAR) drawRadar();
   else drawClock();
-  if (!sample && app==activeApp && button.pressed) {
+  if (button.pressed) {
     uint32_t elapsed=frameMs-button.downAt;
     if (elapsed<TouchInput::holdMs) {
       gfx.fillRect(12,229,216,3,PANEL);

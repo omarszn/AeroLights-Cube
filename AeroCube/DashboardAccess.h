@@ -9,6 +9,6 @@ inline bool requiresDeviceKey(std::string_view path, bool post, bool hotspot) {
     return path != "/" && path != "/portal" && path != "/scan";
   }
   if (post) return path != "/control" && path != "/settings" && path != "/check" && path != "/map";
-  return path != "/" && path != "/status" && path != "/screen" && path != "/map.js" &&
+  return path != "/" && path != "/status" && path != "/map.js" &&
          path != "/diagnostics" && path != "/api/diagnostics";
 }
