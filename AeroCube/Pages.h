@@ -141,7 +141,7 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <div class="pair"><label>Radar colour<select id="radarColor"><option value="0">Green</option><option value="1">Amber</option><option value="2">Cyan</option><option value="3">White</option></select></label>
 <label>Map<select id="mapDim"><option value="0">Bright</option><option value="1">Dim</option></select></label></div>
 <small id="mapInfo"></small>
-<small><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · adsb.fi</small>
+<small><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · Flightradar24 / adsb.fi</small>
 </div></div>
 <div id="clockTools" hidden><label>Clock face<select id="clockTheme"><option value="0">Aviator (square watch)</option><option value="1">Pilot (luminous dial)</option><option value="2">Glass cockpit</option></select></label></div>
 <label id="sampleRow" class="row" hidden>Preview sample flight<input id="sample" type="checkbox"></label>

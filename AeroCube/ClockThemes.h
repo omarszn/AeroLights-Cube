@@ -352,7 +352,7 @@ void drawGlass() {
   Smooth::draw(Smooth::tiny,c.synced ? day : "SYNCING",234,207,WHITE,Align::Right);
   gfx.drawFastHLine(0,216,240,G_LINE);
   parts(6,228,{{&Smooth::micro,"RSSI",DIM},{&Smooth::tiny,dbm ? String(dbm) : String("--"),G_GREEN}});
-  parts(120,228,{{&Smooth::micro,"MEM",DIM},{&Smooth::tiny,String(heapFree()/1024)+"K",G_GREEN}},Align::Center);
+  parts(120,228,{{&Smooth::micro,"MEM",DIM},{&Smooth::tiny,String(frameHeap/1024)+"K",G_GREEN}},Align::Center);
   Smooth::draw(Smooth::micro,"V" FW_VERSION,234,228,DIM,Align::Right);
 }
 

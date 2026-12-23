@@ -276,8 +276,8 @@ void drawRadar() {
     dataBlock(!timeReady() ? "SYNCING TIME" : fresh ? "NO TRAFFIC" : "AWAITING ADS-B",120,84,WHITE,MC_DATUM);
     return;
   }
-  // Labels are nearest-first. Try both sides; avoid corner blocks and targets.
-  constexpr int keepOut[][4] = {{12,12,80,32},{156,12,228,32},{12,204,76,228},{150,204,228,228}};
+  // Labels are nearest-first. Try left/right/above/below; avoid corner/cardinal blocks and targets.
+  constexpr int keepOut[][4] = {{12,12,80,32},{110,12,130,32},{156,12,228,32},{12,110,32,130},{208,110,228,130},{110,204,130,228},{150,204,228,228}};
   const int count = min(radar.count,48);
   int x[48],y[48],lx[4],ly[4],lw[4],labels=0;
   for (int i=0;i<count;i++) {
@@ -290,23 +290,37 @@ void drawRadar() {
     snprintf(fl,sizeof(fl),"FL%03d",int(roundf(p.altitude/100.f)));
     const String level = p.altitude<0 ? String("FL---") : String(fl);
     int w=max(Instrument::width(p.id),Instrument::width(level))+8;
-    for (int side : {1,-1}) {
-      int l=x[i]+(side>0?9:-9-w), t=constrain(y[i]-17,14,194);
-      if (l<12 || l+w>228 || (l<128 && l+w>112 && t<128 && t+34>112)) continue;
-      bool clear=true;
-      for (auto &k : keepOut) if (l<k[2] && l+w>k[0] && t<k[3] && t+34>k[1]) clear=false;
-      for (int j=0;j<labels;j++)
-        if (l<lx[j]+lw[j]+2 && l+w+2>lx[j] && abs(ly[j]-t)<36) clear=false;
-      for (int j=0;j<count;j++)
-        if (x[j]>l-5 && x[j]<l+w+5 && y[j]>t-5 && y[j]<t+39) clear=false;
-      if (!clear) continue;
-      lx[labels]=l; ly[labels]=t; lw[labels++]=w;
-      gfx.drawLine(x[i],y[i],side>0?l:l+w-1,t+17,scopeInk(7));
-      gfx.fillRect(l,t,w,34,TFT_BLACK);
-      gfx.drawRect(l,t,w,34,scopeInk(3));
-      label(p.id,l+4,t+3,WHITE);
-      label(level,l+4,t+18,scopeInk(7));
-      break;
+    const int pos[][4] = {
+      {x[i]+10, constrain(y[i]-17,14,192), x[i]+10, 0},
+      {x[i]-10-w, constrain(y[i]-17,14,192), x[i]-11, 0},
+      {constrain(x[i]-w/2,12,228-w), y[i]-44, 0, y[i]-11},
+      {constrain(x[i]-w/2,12,228-w), y[i]+10, 0, y[i]+10},
+    };
+    bool placed = false;
+    for (int pass=0; pass<2 && !placed; pass++) {
+      for (int k=0;k<4;k++) {
+        int l=pos[k][0], t=pos[k][1];
+        if (l<12 || l+w>228 || t<14 || t+34>226 || (l<128 && l+w>112 && t<128 && t+34>112)) continue;
+        bool clear=true;
+        for (auto &ko : keepOut) if (l<ko[2] && l+w>ko[0] && t<ko[3] && t+34>ko[1]) clear=false;
+        for (int j=0;j<labels;j++)
+          if (l<lx[j]+lw[j]+2 && l+w+2>lx[j] && abs(ly[j]-t)<36) clear=false;
+        if (pass==0) {
+          for (int j=0;j<count;j++)
+            if (j!=i && x[j]>l-5 && x[j]<l+w+5 && y[j]>t-5 && y[j]<t+39) clear=false;
+        }
+        if (!clear) continue;
+        lx[labels]=l; ly[labels]=t; lw[labels++]=w;
+        int ax = k<2 ? pos[k][2] : constrain(x[i],l+4,l+w-5);
+        int ay = k<2 ? t+17 : pos[k][3];
+        gfx.drawLine(x[i],y[i],ax,ay,scopeInk(7));
+        gfx.fillRect(l,t,w,34,TFT_BLACK);
+        gfx.drawRect(l,t,w,34,scopeInk(3));
+        label(p.id,l+4,t+3,WHITE);
+        label(level,l+4,t+18,scopeInk(7));
+        placed = true;
+        break;
+      }
     }
   }
   for (int i=count-1;i>=0;i--) {

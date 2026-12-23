@@ -197,13 +197,17 @@ void sendPreview() {
   // Paint only a four-row strip under the frame lock and send it unlocked, so
   // neither painting nor a slow browser holds up the panel. Strips are always
   // freshly painted: the sprite may hold the private startup key screen.
+  const uint32_t previewMs = millis();
+  const time_t previewTime = time(nullptr);
+  const uint32_t previewHeap = heapFree();
   uint8_t strip[1920];
   constexpr int rows = sizeof(strip)/480;
   for (int row=0; row<240; row+=rows) {
     {
       FrameGuard guard;
-      frameMs = millis();
-      frameTime = time(nullptr);
+      frameMs = previewMs;
+      frameTime = previewTime;
+      frameHeap = previewHeap;
       gfx.top = row/BAND_ROWS*BAND_ROWS;
       gfx.clip(row,row+rows);
       paintScreen(previewApp,sample);
