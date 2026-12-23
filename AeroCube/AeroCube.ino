@@ -41,6 +41,8 @@ enum App : uint8_t { ND = 1, RADAR, CLOCK_APP };
 struct Settings {
   uint8_t app = CLOCK_APP, brightness = 75;
   uint8_t sensitivity = 1;
+  uint8_t radarColor = 0;
+  bool mapDim = false;
   int navRange = NavScale::defaultNm;
   bool autoSwitch = true;
   uint32_t timeout = 30;
@@ -153,6 +155,9 @@ void loadSettings() {
   cfg.brightness = prefs.getUChar("brightness", cfg.brightness);
   cfg.sensitivity = prefs.getUChar("sensitivity",1);
   if (cfg.sensitivity>2) cfg.sensitivity=1;
+  cfg.radarColor = prefs.getUChar("radarColor",0);
+  if (cfg.radarColor>3) cfg.radarColor=0;
+  cfg.mapDim = prefs.getBool("mapDim",false);
   int range=prefs.getInt("navRange",NavScale::defaultNm);
   if (NavScale::valid(range)) cfg.navRange=range;
   cfg.autoSwitch = prefs.getBool("auto", cfg.autoSwitch);

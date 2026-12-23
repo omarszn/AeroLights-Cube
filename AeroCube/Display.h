@@ -155,25 +155,43 @@ constexpr int scopeHalf = 120;
 constexpr uint32_t sweepMs = 4000;
 inline int scopeX(float east) { return 120 + int(lroundf(east * scopeHalf)); }
 inline int scopeY(float south) { return 120 + int(lroundf(south * scopeHalf)); }
+// Radar colour themes. Every scope element is a brightness level 0-7 of the
+// selected colour, so the map, beam, rings and labels always match.
+constexpr uint8_t RADAR_THEMES = 4;
+constexpr uint8_t themeRgb[RADAR_THEMES][3] = {{0,255,0},{255,170,0},{0,220,255},{230,236,255}};
+uint16_t scopeInk(int level) {
+  const uint8_t *c = themeRgb[cfg.radarColor < RADAR_THEMES ? cfg.radarColor : 0];
+  const int r=c[0]*level/7, g=c[1]*level/7, b=c[2]*level/7;
+  return uint16_t((r&0xF8)<<8 | (g&0xFC)<<3 | b>>3);
+}
+// Beam line: the theme colour lifted halfway to white.
+uint16_t scopeBeam() {
+  const uint8_t *c = themeRgb[cfg.radarColor < RADAR_THEMES ? cfg.radarColor : 0];
+  const int r=(c[0]+255)/2, g=(c[1]+255)/2, b=(c[2]+255)/2;
+  return uint16_t((r&0xF8)<<8 | (g&0xFC)<<3 | b>>3);
+}
 void sweepScope(float angle) {
-  // The scope is composed in RGB332 values. An RGB565 sprite stores them through
-  // a lookup table (high byte first, as the sprite keeps its pixels).
+  // Pixels are written straight into the sprite: RGB332 bytes or RGB565 words
+  // stored high byte first, as the sprite keeps them.
   const bool deep = frame.getColorDepth() == 16;
-  static uint16_t lift[256];
-  static bool lifted = false;
-  if (!lifted) {
-    for (int v=0; v<256; v++) {
-      const uint16_t c = uint16_t(((v>>5)*31/7)<<11 | ((v>>2&7)*63/7)<<5 | (v&3)*31/3);
-      lift[v] = uint16_t(c<<8 | c>>8);
+  static uint16_t deepInk[8];
+  static uint8_t shallowInk[8];
+  static int8_t inkTheme = -1;
+  if (inkTheme != cfg.radarColor) {
+    for (int level=0; level<8; level++) {
+      const uint16_t c = scopeInk(level);
+      deepInk[level] = uint16_t(c<<8 | c>>8);
+      shallowInk[level] = uint8_t((c>>8&0xE0) | (c>>6&0x1C) | (c>>3&0x03));
     }
-    lifted = true;
+    inkTheme = cfg.radarColor;
   }
   uint8_t *pixels = static_cast<uint8_t *>(frame.getPointer());
   uint16_t *deepPixels = static_cast<uint16_t *>(frame.getPointer());
   // The loop task can replace the map between frames; read the pointer once.
   const uint8_t *map = mapPixels;
   const int sx = lroundf(256*sinf(angle)), sy = -lroundf(256*cosf(angle));
-  static const uint8_t inside[] = {0,0x04,0x08,0x0c}, outside[] = {0,0,0x04,0x04};
+  static const uint8_t bright[] = {0,1,2,3}, dim[] = {0,0,1,1};
+  const uint8_t *tones = cfg.mapDim ? dim : bright;
   static uint8_t coord[240];
   static bool ready = false;
   if (!ready) {
@@ -185,29 +203,28 @@ void sweepScope(float angle) {
     uint8_t *dest = pixels + (y+120)*240;
     uint16_t *deepDest = deepPixels + (y+120)*240;
     for (int x=-120; x<120; ++x) {
-      uint8_t value = 0;
+      int level = 0;
       if (map) {
         const int p = row + coord[x+120];
-        const int tone = (map[p/4]>>((p%4)*2))&3;
-        // Beyond the queried range (the corners) the map is dimmed, not cut.
-        value = x*x+y*y < scopeHalf*scopeHalf ? inside[tone] : outside[tone];
+        level = tones[(map[p/4]>>((p%4)*2))&3];
       }
       const int along=x*sx+y*sy, behind=x*sy-y*sx;
       if (along>0 && behind>=0 && behind<along*2) {
-        // Ordered dithering softens the trailing edge with only 3 green bits.
+        // Ordered dithering softens the trailing edge of the beam.
         const int fade=16-(behind*8/along);
-        value += 4*((fade+((x&1)*2+(y&1)))/4);
+        level += (fade+((x&1)*2+(y&1)))/4;
       }
-      if (deep) *deepDest++ = lift[value];
-      else *dest++ = value;
+      if (level > 7) level = 7;
+      if (deep) *deepDest++ = deepInk[level];
+      else *dest++ = shallowInk[level];
     }
   }
   for (int a=0;a<360;a+=6) {  // dashed half-range ring
     float r0=radians(a), r1=radians(a+3);
     frame.drawLine(120+lroundf(60*sinf(r0)),120-lroundf(60*cosf(r0)),
-                   120+lroundf(60*sinf(r1)),120-lroundf(60*cosf(r1)),0x0320);
+                   120+lroundf(60*sinf(r1)),120-lroundf(60*cosf(r1)),scopeInk(3));
   }
-  frame.drawLine(120,120,120+sx*170/256,120+sy*170/256,0xAFF5);
+  frame.drawLine(120,120,120+sx*170/256,120+sy*170/256,scopeBeam());
 }
 
 // Black data-block backing, as on an ATC display, keeps text legible on the map.
@@ -225,17 +242,17 @@ void drawRadar() {
     frame.fillRect(x-7,y-9,14,18,TFT_BLACK);
     label(c,x,y,WHITE,MC_DATUM);
   }
-  label(cfg.radius==1 ? String("0.5") : String(cfg.radius/2),164,166,0x05E0);
+  label(cfg.radius==1 ? String("0.5") : String(cfg.radius/2),164,166,scopeInk(6));
   frame.drawCircle(120,120,4,CYAN);
   frame.drawLine(112,120,116,120,CYAN);
   frame.drawLine(124,120,128,120,CYAN);
   frame.drawLine(120,112,120,116,CYAN);
   frame.drawLine(120,124,120,128,CYAN);
-  dataBlock("ADS-B",15,15,GREEN);
+  dataBlock("ADS-B",15,15,scopeInk(7));
   dataBlock(String(cfg.radius)+"NM",225,15,WHITE,TR_DATUM);
   frame.fillRect(12,206,62,22,TFT_BLACK);
   text(mapPixels ? "(c) OSM" : "NO MAP",15,209,DIM);
-  dataBlock(fresh ? String(radar.count)+" AC" : String("NO FEED"),225,211,fresh?GREEN:AMBER,TR_DATUM);
+  dataBlock(fresh ? String(radar.count)+" AC" : String("NO FEED"),225,211,fresh?scopeInk(7):AMBER,TR_DATUM);
   if (!fresh || !radar.count) {
     dataBlock(!timeReady() ? "SYNCING TIME" : fresh ? "NO TRAFFIC" : "AWAITING ADS-B",120,84,WHITE,MC_DATUM);
     return;
@@ -265,11 +282,11 @@ void drawRadar() {
         if (x[j]>l-5 && x[j]<l+w+5 && y[j]>t-5 && y[j]<t+39) clear=false;
       if (!clear) continue;
       lx[labels]=l; ly[labels]=t; lw[labels++]=w;
-      frame.drawLine(x[i],y[i],side>0?l:l+w-1,t+17,GREEN);
+      frame.drawLine(x[i],y[i],side>0?l:l+w-1,t+17,scopeInk(7));
       frame.fillRect(l,t,w,34,TFT_BLACK);
-      frame.drawRect(l,t,w,34,0x0320);
+      frame.drawRect(l,t,w,34,scopeInk(3));
       label(p.id,l+4,t+3,WHITE);
-      label(level,l+4,t+18,GREEN);
+      label(level,l+4,t+18,scopeInk(7));
       break;
     }
   }
@@ -278,7 +295,7 @@ void drawRadar() {
     float a=radians(p.course);
     if (p.course>=0) frame.drawLine(x[i],y[i],x[i]+lroundf(13*sinf(a)),y[i]-lroundf(13*cosf(a)),WHITE);
     frame.fillRect(x[i]-3,y[i]-3,7,7,TFT_BLACK);
-    frame.fillRect(x[i]-2,y[i]-2,5,5,GREEN);
+    frame.fillRect(x[i]-2,y[i]-2,5,5,scopeInk(7));
     frame.fillRect(x[i],y[i],1,1,WHITE);
   }
 }

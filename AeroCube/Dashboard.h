@@ -148,6 +148,8 @@ void sendStatus() {
   d["lon"] = cfg.lon;
   d["radius"] = cfg.radius;
   d["navRange"] = cfg.navRange;
+  d["radarColor"] = cfg.radarColor;
+  d["mapDim"] = cfg.mapDim;
   d["map"] = mapPixels != nullptr;
   d["generation"] = mapGeneration;
   d["targets"] = radarTime && millis()-radarTime<20000 ? radar.count : -1;
@@ -244,6 +246,14 @@ void saveControls() {
     setRange(zoomRange(server.arg("zoom")=="in"));
   } else if (server.arg("navZoom")=="in" || server.arg("navZoom")=="out") {
     setNavRange(NavScale::step(cfg.navRange,server.arg("navZoom")=="in"));
+  } else if (numberArg("radarColor",0,3,value,true)) {
+    cfg.radarColor = uint8_t(value);
+    prefs.putUChar("radarColor",cfg.radarColor);
+    dirty = true;
+  } else if (numberArg("mapDim",0,1,value,true)) {
+    cfg.mapDim = value == 1;
+    prefs.putBool("mapDim",cfg.mapDim);
+    dirty = true;
   } else if (numberArg("sensitivity",0,2,value,true)) {
     cfg.sensitivity = uint8_t(value);
     prefs.putUChar("sensitivity",cfg.sensitivity);
