@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.4
+# AeroCube dashboard and recovery · v2.5.5
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -90,7 +90,7 @@ zooms in and **−** zooms out. Zoom changes the saved range and traffic query
 immediately, even from a preview. The map fills the screen and half its
 width equals the selected radius; the dashed ring is half that. The corners
 lie beyond the queried range, so traffic there may be missing. Targets come
-from adsb.fi. Under the radar preview, **Radar colour** (green, amber, cyan or
+from Flightradar24 (with adsb.fi as fallback). Under the radar preview, **Radar colour** (green, amber, cyan or
 white) and **Map** (bright or dim) apply to the cube immediately and are saved.
 The sweep is purely visual: it turns once every four seconds on its own
 timer, independent of traffic, Wi-Fi or the dashboard. Up to

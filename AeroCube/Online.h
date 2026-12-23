@@ -81,12 +81,11 @@ struct Request {
 };
 
 float rangeSquared(const Target &p) { return p.x*p.x + p.y*p.y; }
-void addAircraft(JsonObjectConst a, const Settings &s) {
-  if (!validNumber(a["lat"], -90, 90) || !validNumber(a["lon"], -180, 180) ||
-      a["alt_baro"] == "ground" || (a["seen_pos"] | 0.f) > 60) return;
+void insertTarget(float latDeg, float lonDeg, float track, int altitude, String id, const Settings &s) {
+  if (!isfinite(latDeg) || !isfinite(lonDeg) || latDeg < -90 || latDeg > 90 || lonDeg < -180 || lonDeg > 180) return;
   // Great-circle distance and initial bearing, north up, including the dateline.
-  float lat = radians(a["lat"].as<float>()), origin = radians(s.lat);
-  float dlon = radians(a["lon"].as<float>() - s.lon);
+  float lat = radians(latDeg), origin = radians(s.lat);
+  float dlon = radians(lonDeg - s.lon);
   float east = sinf(dlon) * cosf(lat);
   float north = cosf(origin)*sinf(lat) - sinf(origin)*cosf(lat)*cosf(dlon);
   float z = sinf(origin)*sinf(lat) + cosf(origin)*cosf(lat)*cosf(dlon);
@@ -94,10 +93,10 @@ void addAircraft(JsonObjectConst a, const Settings &s) {
   float distance = 3440.065f * atan2f(xy, z) / s.radius;
   if (distance > 1) return;
   float scale = xy > 0 ? distance / xy : 0;
-  Target p{east*scale, -north*scale, a["track"] | -1.f, a["alt_baro"] | -1, {}};
-  String id = a["flight"] | "";
+  if (track < 0 || track > 360 || !isfinite(track)) track = -1.f;
+  Target p{east*scale, -north*scale, track, altitude, {}};
   id.trim();
-  if (!id.length()) id = a["hex"] | "????";
+  if (!id.length()) id = "????";
   id.toUpperCase();
   id.toCharArray(p.id, sizeof(p.id));
   Scope &scope = result.scope;
@@ -112,7 +111,77 @@ void addAircraft(JsonObjectConst a, const Settings &s) {
   }
 }
 
-String fetchTraffic(const Settings &s) {
+void addAdsbFi(JsonObjectConst a, const Settings &s) {
+  if (!validNumber(a["lat"], -90, 90) || !validNumber(a["lon"], -180, 180) ||
+      a["alt_baro"] == "ground" || (a["seen_pos"] | 0.f) > 60) return;
+  String id = a["flight"] | "";
+  id.trim();
+  if (!id.length()) id = a["hex"] | "????";
+  insertTarget(a["lat"], a["lon"], a["track"] | -1.f, a["alt_baro"] | -1, id, s);
+}
+
+void addFr24(JsonArrayConst a, const Settings &s) {
+  if (a.size() < 15 || (a[14] | 0) != 0) return;
+  if (!validNumber(a[1], -90, 90) || !validNumber(a[2], -180, 180)) return;
+  String id = a[16] | "";
+  id.trim();
+  if (!id.length()) { id = a[13] | ""; id.trim(); }
+  if (!id.length()) { id = a[9] | ""; id.trim(); }
+  if (!id.length()) id = a[0] | "????";
+  insertTarget(a[1], a[2], a[3] | -1.f, a[4] | -1, id, s);
+}
+
+String fetchFr24(const Settings &s) {
+  const float dlat = s.radius / 60.f;
+  const float cosLat = fmaxf(0.1f, cosf(radians(s.lat)));
+  const float dlon = dlat / cosLat;
+  if (s.lon - dlon < -180.f || s.lon + dlon > 180.f) return "Dateline";
+  const float n = fminf(89.9f, s.lat + dlat), so = fmaxf(-89.9f, s.lat - dlat);
+  const float w = s.lon - dlon, e = s.lon + dlon;
+  String url = String("https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds=") +
+               String(n,4) + "," + String(so,4) + "," + String(w,4) + "," + String(e,4) +
+               "&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=0&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0";
+  Request r;
+  if (!r.get(url)) return r.error();
+  BodyReader stream(r.http.getStream());
+  JsonDocument row;
+  result.scope.count = 0;
+  int depth = 0, c;
+  while ((c = stream.read()) >= 0) {
+    if (isspace(c)) continue;
+    if (c == '{' && depth == 0) { depth = 1; continue; }
+    if (c == '}' && depth == 1) return "";
+    if (c == ',') continue;
+    if (c != '"') return "Unexpected FR24 feed";
+    while ((c = stream.read()) >= 0 && c != '"') {
+      if (c == '\\' && stream.read() < 0) return "Incomplete FR24 feed";
+    }
+    while ((c = stream.read()) >= 0 && isspace(c)) {}
+    if (c != ':') return "Unexpected FR24 feed";
+    while ((c = stream.peek()) >= 0 && isspace(c)) stream.read();
+    if (stream.peek() == '[') {
+      row.clear();
+      if (deserializeJson(row, stream)) return "Incomplete FR24 aircraft";
+      addFr24(row.as<JsonArrayConst>(), s);
+    } else {
+      int nested = 0;
+      bool inString = false;
+      while ((c = stream.peek()) >= 0) {
+        if (!inString && nested == 0 && (c == ',' || c == '}')) break;
+        stream.read();
+        if (inString) {
+          if (c == '\\') stream.read();
+          else if (c == '"') inString = false;
+        } else if (c == '"') inString = true;
+        else if (c == '{' || c == '[') ++nested;
+        else if (c == '}' || c == ']') --nested;
+      }
+    }
+  }
+  return "Incomplete FR24 feed";
+}
+
+String fetchAdsbFi(const Settings &s) {
   static bool useV3 = false;
   Request r;
   String url = String("https://opendata.adsb.fi/api/") + (useV3 ? "v3" : "v2") +
@@ -137,9 +206,15 @@ String fetchTraffic(const Settings &s) {
     if (c != '{') return "Invalid aircraft list";
     // ArduinoJson consumes through the closing brace of a single object.
     if (deserializeJson(aircraft, stream, DeserializationOption::Filter(filter))) return "Incomplete aircraft";
-    addAircraft(aircraft.as<JsonObjectConst>(), s);
+    addAdsbFi(aircraft.as<JsonObjectConst>(), s);
   }
   return "Incomplete ADS-B feed";
+}
+
+String fetchTraffic(const Settings &s) {
+  String err = fetchFr24(s);
+  if (!err.length()) return "";
+  return fetchAdsbFi(s);
 }
 
 String fetchWeather(const Settings &s) {
@@ -253,7 +328,7 @@ void serviceWorker() {
     if (viewing(RADAR) && (!nextRadar || due(nextRadar))) {
       nextRadar = now + 8000;
       launch(TRAFFIC);
-    } else if (viewing(CLOCK_APP) && (!nextWeather || due(nextWeather))) {
+    } else if (!nextWeather || (viewing(CLOCK_APP) && due(nextWeather))) {
       launch(METAR);
     }
   }

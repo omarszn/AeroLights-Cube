@@ -8,6 +8,8 @@
 constexpr int BAND_ROWS = 60;
 uint32_t frameMs;   // one timestamp per composed frame, so bands always match
 time_t frameTime;
+uint32_t frameHeap;
+uint32_t heapFree();
 
 struct Canvas {
   int top = 0;                      // panel row held in sprite row 0
@@ -59,6 +61,7 @@ Canvas gfx;
 template <class Paint> void compose(Paint paint) {
   frameMs = millis();
   frameTime = time(nullptr);
+  frameHeap = heapFree();
   for (int band=0; band<240; band+=BAND_ROWS) {
     gfx.top = band;
     paint();
