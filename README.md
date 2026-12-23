@@ -118,7 +118,12 @@ arduino-cli core install esp32:esp32@3.3.12 --additional-urls $index
 arduino-cli lib install "ArduinoJson@7.4.2" "TFT_eSPI@2.5.43"
 arduino-cli compile --libraries .\libraries --fqbn "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc" --output-dir build\lights AircraftLights
 arduino-cli compile --libraries .\libraries --fqbn "esp32:esp32:esp32:FlashSize=8M,PartitionScheme=default_8MB" --output-dir build\cube AeroCube
+py tools\check_release.py --package-from build --binaries build\release
 ```
+
+After both builds pass, `build\release` contains only the two board-specific
+application images. The packager verifies the embedded GitHub API and target
+chip before copying either file.
 
 ## Release channel
 
