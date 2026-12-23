@@ -47,29 +47,28 @@ for (const [name,size,disabled] of [
 // Cancelling the confirmation must not even construct an upload request.
 elements.flash.onclick();
 
-// Exercise the selector and binary preview. Looking at another app must not
-// write the startup app or generate demo traffic on the device.
+// Exercise the selector and local example preview. Looking at another app must
+// never request pixels from the cube or write the startup app.
 const ui = {};
 for (const [,id] of pages.DASHBOARD_PAGE.matchAll(/\bid="([^"]+)"/g)) {
   ui[id] = {classList:{add(){},remove(){}},dataset:{},setAttribute(k,v){this[k]=v;}};
 }
-let rendered, nextPoll;
+let draws = 0, nextPoll;
+const noop = () => {};
 ui.screen.getContext = () => ({
-  createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
-  putImageData:image=>{rendered=image.data;},
+  save:noop, restore:noop, translate:noop, rotate:noop, scale:noop,
+  beginPath:noop, closePath:noop, moveTo:noop, lineTo:noop, arc:noop,
+  fill:noop, stroke:noop, fillRect:()=>{draws++;}, strokeRect:noop,
+  setLineDash:noop, fillText:noop,
 });
-const state = {app:3,startup:3,brightness:75,radius:40,navRange:40,map:true,live:false,targets:2};
+const state = {app:3,startup:3,brightness:75,radius:40,navRange:40,map:true,live:false,targets:2,radarColor:0,mapDim:false,clockTheme:0,tz:4,icao:'OMSJ'};
 const posts = [];
 const dashboard = vm.createContext({
   document:{getElementById:id=>ui[id]}, URLSearchParams,
   setTimeout:fn=>{nextPoll=fn;},
   fetch:async (path,options)=>{
+    assert.notEqual(path.slice(0,7),'/screen','Dashboard must not stream frames from the cube');
     if(path==='/status')return {ok:true,json:async()=>({...state})};
-    if(path.startsWith('/screen?')){
-      const raw=new Uint8Array(57600);
-      raw.set([224,28,3,255]);
-      return {ok:true,arrayBuffer:async()=>raw.buffer,headers:{get:()=>path.endsWith('sample=1')?'1':'0'}};
-    }
     assert.equal(path,'/control');
     assert.equal(options.headers['X-AeroCube'],'1');
     const body=Object.fromEntries(options.body);
@@ -83,18 +82,18 @@ const dashboard = vm.createContext({
 scripts.DASHBOARD_PAGE.runInContext(dashboard);
 const settled=()=>new Promise(resolve=>setImmediate(resolve));
 await settled();
-assert.deepEqual([...rendered.slice(0,16)],[255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255]);
+assert.ok(draws > 0);
 assert.equal(ui.app3['aria-pressed'],'true');
 assert.equal(ui.zoomTools.hidden,true);
 ui.app1.onclick();
 await nextPoll();
-assert.equal(ui.mode.textContent,'Sample flight');
+assert.equal(ui.mode.textContent,'Example preview');
 assert.equal(ui.zoomTools.hidden,false);
 assert.equal(ui.radarTools.hidden,true);
 assert.equal(ui.range.textContent,'40 NM range');
 ui.app2.onclick();
 await nextPoll();
-assert.equal(ui.mode.textContent,'Preview');
+assert.equal(ui.mode.textContent,'Example preview');
 assert.equal(ui.radarTools.hidden,false);
 assert.deepEqual(posts,[]);
 await ui.in.onclick();
@@ -112,7 +111,6 @@ assert.equal(state.radius,40);
 assert.equal(state.app,2);
 await ui.out.onclick();
 assert.deepEqual(posts.slice(-2),[{navZoom:'in'},{navZoom:'out'}]);
-assert.throws(()=>vm.runInContext('showPixels(new Uint8Array(42))',dashboard),/Incomplete/);
 
 const diag={},pad={pin:32,touch:1624,baseline:1626,sensitivity:1,threshold:1560,low:1520,taps:1,holds:0};
 let monitor;

@@ -52,12 +52,12 @@ static void testTouch() {
 
 int main() {
   testTouch();
-  for (auto path : {"/", "/status", "/diagnostics", "/api/diagnostics", "/screen", "/map.js"})
+  for (auto path : {"/", "/status", "/diagnostics", "/api/diagnostics", "/map.js"})
     assert(!requiresDeviceKey(path, false, false));
   for (auto path : {"/control", "/settings", "/check", "/map"})
     assert(!requiresDeviceKey(path, true, false));
   for (bool hotspot : {false, true}) {
-    for (auto path : {"/update", "/fallback", "/install", "/reset", "/rollback", "/recovery", "/unknown"}) {
+    for (auto path : {"/update", "/fallback", "/install", "/reset", "/rollback", "/recovery", "/screen", "/unknown"}) {
       assert(requiresDeviceKey(path, false, hotspot));
       assert(requiresDeviceKey(path, true, hotspot));
     }
@@ -69,7 +69,6 @@ int main() {
   assert(!requiresDeviceKey("/pair", true, true));
   assert(requiresDeviceKey("/join", true, false));
   assert(requiresDeviceKey("/status", true, false));
-  assert(requiresDeviceKey("/screen", false, true));
   assert(requiresDeviceKey("/map", true, true));
 
   static_assert(sizeof(Atlas::pixels) == 9*10000);
