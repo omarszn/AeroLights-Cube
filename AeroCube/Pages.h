@@ -138,6 +138,8 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <div id="zoomTools" hidden>
 <div class="zoom"><button id="out" aria-label="Zoom out">−</button><b id="range"></b><button id="in" aria-label="Zoom in">+</button></div>
 <div id="radarTools" hidden>
+<div class="pair"><label>Radar colour<select id="radarColor"><option value="0">Green</option><option value="1">Amber</option><option value="2">Cyan</option><option value="3">White</option></select></label>
+<label>Map<select id="mapDim"><option value="0">Bright</option><option value="1">Dim</option></select></label></div>
 <small id="mapInfo"></small>
 <small><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · adsb.fi</small>
 </div></div>
@@ -233,6 +235,7 @@ async function refreshStatus(){
  if(!device||device.app!==d.app)selected=d.app;
  if(device&&device.radius!==d.radius)$('radius').value=d.radius;
  device=d;
+ for(const id of ['radarColor','mapDim'])if(document.activeElement!==$(id))$(id).value=String(Number(d[id]));
  if(d.live)$('sample').checked=false;
  put('link','● Connected');$('link').classList.add('on');
  put('nav',d.live?`HDG ${String(d.hdg).padStart(3,'0')} · ${d.gs} kt · ${d.alt} ft`:'Simulator offline');
@@ -276,6 +279,8 @@ async function poll(){
  }
  setTimeout(poll,selected===3&&!updating?850:420);
 }
+$('radarColor').onchange=e=>control({radarColor:e.target.value});
+$('mapDim').onchange=e=>control({mapDim:e.target.value});
 async function control(body){
  changing=true;selection();
  try{await api('/control',body);await refreshStatus();put('controls','')}catch(e){put('controls',e.message)}
