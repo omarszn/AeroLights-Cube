@@ -1,20 +1,22 @@
-# Arduino / build
+# Firmware builds and local development
 build/
+*.bin
 *.elf
 *.map
 *.hex
 .pio/
 .vscode/
 .idea/
-
-# OS / editor
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+*.bak
+*.tmp
+.env
 Thumbs.db
 Desktop.ini
 .DS_Store
-*.tmp
-*.bak
 
-# Local secrets / scratch (keep guide PDF)
-*.log
-
-250px-Plane_icon.svg.png
+# Local, one-time migration helper; not part of either firmware.
+/prepare_fork.py

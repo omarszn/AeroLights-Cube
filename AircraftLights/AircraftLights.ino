@@ -41,14 +41,12 @@ DNSServer dnsServer;
 // ==================================================
 // Default is local-only (air-gapped): no GitHub contact unless the user
 // disables Local only in Settings. Manual .bin upload always works offline.
-// CI injects -DFW_VERSION=\"1.2.N\" on each push. USB / local builds use 1.2.0 below.
-#ifndef FW_VERSION
-#define FW_VERSION "1.2.0"
+#include <AeroLightsOTA.h>
+#ifndef CONFIG_IDF_TARGET_ESP32S3
+#error "AircraftLights needs an ESP32-S3"
 #endif
-// Set these to your public GitHub repo (required for online updates)
-const char* GH_OWNER = "omarszn";
-const char* GH_REPO  = "AircraftLights-MSFS24";
-const char* GH_BIN_NAME = "AircraftLights.ino.bin";
+const char* GH_OWNER = AERO_OWNER;
+const char* GH_REPO = AERO_PROJECT;
 const uint32_t GH_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL; // every 6 hours
 const uint32_t GH_FIRST_CHECK_MS    = 90UL * 1000UL;              // first check ~90s after boot
 
@@ -107,7 +105,6 @@ bool ghFirstCheckDone = false;
 String ghLastMsg = "Local only - online updates disabled";
 String ghRemoteVersion = "";
 String ghReleaseNotes = "";
-String ghPendingBinUrl = "";
 volatile int otaPercent = -1;          // -1 idle, 0..100 in progress
 volatile int otaSpeedBps = 0;          // download throughput (bytes/sec)
 char otaPhaseBuf[40] = "Idle";
@@ -129,265 +126,7 @@ bool githubConfigured() {
       && strlen(GH_REPO) > 0;
 }
 
-String jsonExtractString(const String& json, const char* key) {
-  String pattern = String("\"") + key + "\":\"";
-  int start = json.indexOf(pattern);
-  if (start < 0) return "";
-  start += pattern.length();
-  int end = json.indexOf('"', start);
-  if (end < 0) return "";
-  return json.substring(start, end);
-}
-
-// Parse a JSON string value (handles \\n \\r \\t \\\" \\\\); used for release notes body
-String jsonExtractJsonString(const String& json, const char* key) {
-  String pattern = String("\"") + key + "\":\"";
-  int start = json.indexOf(pattern);
-  if (start < 0) return "";
-  start += pattern.length();
-  String out;
-  out.reserve(256);
-  for (int i = start; i < (int)json.length(); i++) {
-    char c = json.charAt(i);
-    if (c == '\\' && i + 1 < (int)json.length()) {
-      char n = json.charAt(++i);
-      if (n == 'n') out += '\n';
-      else if (n == 'r') out += '\r';
-      else if (n == 't') out += '\t';
-      else if (n == '"') out += '"';
-      else if (n == '\\') out += '\\';
-      else out += n;
-    } else if (c == '"') {
-      break;
-    } else {
-      out += c;
-    }
-  }
-  return out;
-}
-
-String jsonFindBinDownloadUrl(const String& json) {
-  const char* marker = "\"browser_download_url\":\"";
-  int pos = 0;
-  while (true) {
-    int u = json.indexOf(marker, pos);
-    if (u < 0) break;
-    u += strlen(marker);
-    int e = json.indexOf('"', u);
-    if (e < 0) break;
-    String url = json.substring(u, e);
-    if (url.indexOf(".bin") >= 0) {
-      if (url.endsWith(GH_BIN_NAME) || url.endsWith(".bin")) return url;
-    }
-    pos = e + 1;
-  }
-  return "";
-}
-
-bool fetchGithubLatest(String& tagOut, String& binUrlOut, String& notesOut, String& errOut) {
-  tagOut = "";
-  binUrlOut = "";
-  notesOut = "";
-  errOut = "";
-  if (!githubConfigured()) {
-    errOut = "Set GH_OWNER in AircraftLights.ino to your GitHub username";
-    return false;
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    errOut = "Wi-Fi not connected";
-    return false;
-  }
-
-  String api = String("https://api.github.com/repos/") + GH_OWNER + "/" + GH_REPO + "/releases/latest";
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(20000);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  if (!http.begin(client, api)) {
-    errOut = "HTTP begin failed (API)";
-    return false;
-  }
-  http.addHeader("User-Agent", "AircraftLights-OTA");
-  http.addHeader("Accept", "application/vnd.github+json");
-  int code = http.GET();
-  if (code != HTTP_CODE_OK) {
-    errOut = "GitHub API HTTP " + String(code);
-    http.end();
-    return false;
-  }
-  String body = http.getString();
-  http.end();
-
-  tagOut = jsonExtractString(body, "tag_name");
-  if (tagOut.startsWith("v") || tagOut.startsWith("V")) tagOut.remove(0, 1);
-  binUrlOut = jsonFindBinDownloadUrl(body);
-  notesOut = jsonExtractJsonString(body, "body");
-  notesOut.trim();
-  if (tagOut.isEmpty()) {
-    errOut = "No releases found (push to GitHub to create one)";
-    return false;
-  }
-  if (binUrlOut.isEmpty()) {
-    errOut = "Latest release has no .bin asset";
-    return false;
-  }
-  return true;
-}
-
-bool flashFromHttpsUrl(const String& url, String& errOut) {
-  errOut = "";
-  strncpy(otaPhaseBuf, "Downloading", sizeof(otaPhaseBuf) - 1);
-  otaPercent = 0;
-  otaSpeedBps = 0;
-
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(60000);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  if (!http.begin(client, url)) {
-    errOut = "HTTP begin failed (bin)";
-    return false;
-  }
-  http.addHeader("User-Agent", "AircraftLights-OTA");
-  int code = http.GET();
-  if (code != HTTP_CODE_OK) {
-    errOut = "Bin download HTTP " + String(code);
-    http.end();
-    return false;
-  }
-
-  int contentLen = http.getSize();
-  WiFiClient* stream = http.getStreamPtr();
-  size_t updateSize = (contentLen > 0) ? (size_t)contentLen : UPDATE_SIZE_UNKNOWN;
-  if (!Update.begin(updateSize)) {
-    errOut = "Update.begin failed";
-    Update.printError(Serial);
-    http.end();
-    return false;
-  }
-
-  uint8_t buf[1024];
-  int remaining = contentLen;
-  size_t written = 0;
-  uint32_t speedWindowStart = millis();
-  size_t speedWindowBytes = 0;
-  while (http.connected() && (remaining > 0 || contentLen < 0)) {
-    size_t avail = stream->available();
-    if (avail) {
-      int rd = stream->readBytes(buf, min(avail, sizeof(buf)));
-      if (rd <= 0) break;
-      if (Update.write(buf, rd) != (size_t)rd) {
-        errOut = "Update.write failed";
-        Update.printError(Serial);
-        http.end();
-        return false;
-      }
-      written += (size_t)rd;
-      speedWindowBytes += (size_t)rd;
-      if (remaining > 0) remaining -= rd;
-      if (contentLen > 0) {
-        int pct = (int)((written * 90UL) / (size_t)contentLen);
-        if (pct > 90) pct = 90;
-        otaPercent = pct;
-      } else if (written > 0) {
-        otaPercent = 45;
-      }
-      uint32_t elapsed = millis() - speedWindowStart;
-      if (elapsed >= 400) {
-        otaSpeedBps = (int)((speedWindowBytes * 1000UL) / elapsed);
-        speedWindowStart = millis();
-        speedWindowBytes = 0;
-      }
-    } else {
-      delay(1);
-    }
-    if (contentLen < 0 && !stream->available() && !http.connected()) break;
-  }
-
-  http.end();
-  strncpy(otaPhaseBuf, "Updating system", sizeof(otaPhaseBuf) - 1);
-  otaPercent = 95;
-  otaSpeedBps = 0;
-  if (!Update.end(true)) {
-    errOut = "Update.end failed";
-    Update.printError(Serial);
-    return false;
-  }
-  otaPercent = 100;
-  return true;
-}
-
-void otaWorkerTask(void* /*param*/) {
-  String err;
-  Serial.println(String("GitHub OTA: downloading ") + ghPendingBinUrl);
-  if (!flashFromHttpsUrl(ghPendingBinUrl, err)) {
-    ghLastMsg = String("Flash failed: ") + err;
-    Serial.println(ghLastMsg);
-    strncpy(otaPhaseBuf, "Failed", sizeof(otaPhaseBuf) - 1);
-    otaPercent = -1;
-    otaBusy = false;
-    otaTaskActive = false;
-    vTaskDelete(NULL);
-    return;
-  }
-  ghLastMsg = String("Updated to version ") + ghRemoteVersion + " - rebooting";
-  Serial.println(ghLastMsg);
-  delay(600);
-  ESP.restart();
-}
-
-bool startGithubOtaApply() {
-  if (otaTaskActive || ghPendingBinUrl.isEmpty()) return false;
-  otaBusy = true;
-  otaTaskActive = true;
-  otaPercent = 0;
-  strncpy(otaPhaseBuf, "Starting", sizeof(otaPhaseBuf) - 1);
-  allLedsOff();
-  BaseType_t ok = xTaskCreatePinnedToCore(otaWorkerTask, "ghota", 12288, NULL, 1, NULL, 1);
-  if (ok != pdPASS) {
-    ghLastMsg = "Could not start update task";
-    otaBusy = false;
-    otaTaskActive = false;
-    otaPercent = -1;
-    strncpy(otaPhaseBuf, "Failed", sizeof(otaPhaseBuf) - 1);
-    return false;
-  }
-  return true;
-}
-
-// applyIfNewer=true starts background download+flash when remote tag != FW_VERSION.
-// When Auto-update is ON, install is always started for a newer release.
-bool checkGithubOta(bool applyIfNewer) {
-  if (cfgGhLocal) {
-    ghLastMsg = "Local only - online updates disabled";
-    Serial.println("GitHub OTA: blocked (local-only / air-gapped)");
-    return false;
-  }
-  if (cfgGhAutoUpdate) applyIfNewer = true;
-  String tag, binUrl, notes, err;
-  if (!fetchGithubLatest(tag, binUrl, notes, err)) {
-    ghLastMsg = err;
-    Serial.println(String("GitHub OTA: ") + err);
-    return false;
-  }
-
-  ghRemoteVersion = tag;
-  ghReleaseNotes = notes;
-  ghPendingBinUrl = binUrl;
-  if (tag == String(FW_VERSION)) {
-    ghLastMsg = String("Up to date (version ") + FW_VERSION + ")";
-    Serial.println("GitHub OTA: already on " + tag);
-    return true;
-  }
-
-  ghLastMsg = String("Update to version ") + tag;
-  Serial.println(ghLastMsg);
-  if (!applyIfNewer) return true;
-  ghLastMsg = String("Auto-installing version ") + tag;
-  return startGithubOtaApply();
-}
+#include "LightingOTA.h"
 
 // Lighting prefs only - never writes Wi‑Fi keys (OTA-safe for each user's network)
 void savePrefs() {
@@ -611,7 +350,7 @@ String jsonEscape(String in) {
 }
 
 String ghStatusJson() {
-  bool newer = ghRemoteVersion.length() > 0 && ghRemoteVersion != String(FW_VERSION);
+  bool newer = AeroOTA::newer(ghRemoteVersion);
   String s = "{";
   s += "\"fw\":\"" + jsonEscape(String(FW_VERSION)) + "\",";
   s += "\"remote\":\"" + jsonEscape(ghRemoteVersion) + "\",";
@@ -1655,7 +1394,7 @@ function setLinkOnline(on){
       if (/automatic ota build/i.test(l)) return false;
       if (/commit\s*`?[0-9a-f]{7,}/i.test(l)) return false;
       if (/[0-9a-f]{40}/i.test(l)) return false;
-      if (/AircraftLights\.ino\.bin/i.test(l)) return false;
+      if (/AircraftLights-ESP32S3\.bin/i.test(l)) return false;
       if (/\/releases\/latest/i.test(l)) return false;
       if (/ESP32 boards with GitHub/i.test(l)) return false;
       if (/Baseline USB builds/i.test(l)) return false;
@@ -2015,7 +1754,7 @@ function friendlyNotes(raw, version){
     if (/automatic ota build/i.test(l)) return false;
     if (/commit\s*`?[0-9a-f]{7,}/i.test(l)) return false;
     if (/[0-9a-f]{40}/i.test(l)) return false;
-    if (/AircraftLights\.ino\.bin/i.test(l)) return false;
+    if (/AircraftLights-ESP32S3\.bin/i.test(l)) return false;
     if (/\/releases\/latest/i.test(l)) return false;
     if (/ESP32 boards with GitHub/i.test(l)) return false;
     if (/Baseline USB builds/i.test(l)) return false;
@@ -2381,6 +2120,10 @@ void handleUpdateGet() {
 }
 
 void handleUpdatePost() {
+  if (otaTaskActive) {
+    server.send(409, "text/plain", "Online update already running");
+    return;
+  }
   server.sendHeader("Connection", "close");
   server.sendHeader("Cache-Control", "no-store");
   if (Update.hasError()) {
@@ -2394,6 +2137,7 @@ void handleUpdatePost() {
 }
 
 void handleUpdateUpload() {
+  if (otaTaskActive) return;
   HTTPUpload& upload = server.upload();
   if (upload.status == UPLOAD_FILE_START) {
     otaBusy = true;
@@ -2689,7 +2433,6 @@ void handleGhPrefs() {
       cfgGhAutoUpdate = 0;
       ghRemoteVersion = "";
       ghReleaseNotes = "";
-      ghPendingBinUrl = "";
       ghLastMsg = "Local only - online updates disabled";
       ghFirstCheckDone = false;
       enableAutoUpdate = false;
@@ -3022,7 +2765,7 @@ void loop() {
     // Drain DNS queue quickly so OS captive probes resolve to SoftAP IP
     for (int i = 0; i < 6; i++) dnsServer.processNextRequest();
   }
-  if (otaReady) ArduinoOTA.handle();
+  if (otaReady && !otaTaskActive) ArduinoOTA.handle();
   server.handleClient();
 
   if (portalTeardownAt && (int32_t)(millis() - portalTeardownAt) >= 0) {

@@ -1,0 +1,306 @@
+// AeroLights-Cube | GeekMagic SmallTV Pro | classic ESP32, Arduino-ESP32 3.3.12
+// TFT_eSPI compiles separately. Edit these SPI definitions in build_opt.h beside
+// this sketch so BOTH the sketch and the library see the same wiring:
+// TFT_MOSI=23, TFT_SCLK=18, TFT_CS=-1 (5 on some boards), TFT_DC=2, TFT_RST=4.
+#define BACKLIGHT_PIN 25
+#define BACKLIGHT_ACTIVE_LOW true
+#define TOUCH_PIN 32
+#define TOUCH_RATIO 0.82f   // classic ESP32: raw reading falls on contact
+#define PANEL_ROTATION 0
+#include <AeroLightsOTA.h>
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <ArduinoOTA.h>
+#include <DNSServer.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <TFT_eSPI.h>
+#include <Update.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <WiFiUdp.h>
+#include <atomic>
+#include <time.h>
+#include <esp_ota_ops.h>
+#include <esp_random.h>
+
+#if !defined(CONFIG_IDF_TARGET_ESP32) || !defined(ST7789_DRIVER) || TFT_WIDTH != 240 || TFT_HEIGHT != 240
+#error "Select ESP32 Dev Module and keep build_opt.h beside AeroCube.ino"
+#endif
+
+constexpr char HOST[] = "aerocube";
+constexpr char AP_NAME[] = "AeroCube-Setup";
+constexpr uint16_t UDP_PORT = 4211;
+constexpr uint32_t LIVE_MS = 2000;
+enum App : uint8_t { ND = 1, RADAR, CLOCK_APP };
+struct Settings {
+  uint8_t app = CLOCK_APP, brightness = 75;
+  bool autoSwitch = true;
+  uint32_t timeout = 30;
+  float lat = 25.4052f, lon = 55.5136f, tz = 4;
+  int radius = 40;
+  char icao[5] = "OMSJ";
+  char lights[65] = "aircraftlights.local";
+} cfg;
+
+struct Flight {
+  float heading, selected, track, distance;
+  int speed, altitude;
+  char waypoint[11];
+  bool lights[4];
+} flight{};
+constexpr const char *LIGHT_KEYS[] = {"nav", "beacon", "strobe", "taxi"};
+struct Target {
+  float x, y, course;
+  int altitude;
+  char id[9];
+};
+struct Scope {
+  Target aircraft[48];
+  int count = 0;
+} radar;
+struct Weather {
+  float temp, humidity, pressure;
+  int wind, direction;
+} weather{};
+
+Preferences prefs;
+WebServer server(80);
+DNSServer dns;
+WiFiUDP udp;
+TFT_eSPI tft;
+TFT_eSprite frame(&tft);
+String deviceKey, updateMessage = "Ready";
+uint8_t activeApp;
+bool setupMode = false, ideBusy = false, webBusy = false, rebooting = false;
+bool received = false, autoEntered = false, dirty = true;
+uint32_t lastPacket, radarTime, weatherTime, onlineAt, restartAt, brightnessAt;
+float baseline;
+
+bool live() { return received && millis() - lastPacket < LIVE_MS; }
+bool timeReady() { return time(nullptr) > 1700000000; }
+bool due(uint32_t deadline) { return int32_t(millis() - deadline) >= 0; }
+void rebootSoon() {
+  rebooting = true;
+  restartAt = millis() + 1500;
+}
+
+// A manual choice is the boot default. Automatic transitions never write NVS.
+void chooseApp(uint8_t app) {
+  activeApp = cfg.app = app;
+  autoEntered = false;
+  prefs.putUChar("app", app);
+  dirty = true;
+}
+
+void setBacklight(int percent) {
+  int duty = (percent * 255 + 50) / 100;
+  ledcWrite(BACKLIGHT_PIN, BACKLIGHT_ACTIVE_LOW ? 255 - duty : duty);
+}
+
+void loadSettings() {
+  prefs.begin("aerocube", false);
+  deviceKey = prefs.getString("key", "");
+  if (!deviceKey.length()) {
+    deviceKey = String(10000000UL + esp_random() % 90000000UL);
+    prefs.putString("key", deviceKey);
+  }
+  activeApp = cfg.app = prefs.getUChar("app", cfg.app);
+  cfg.brightness = prefs.getUChar("brightness", cfg.brightness);
+  cfg.autoSwitch = prefs.getBool("auto", cfg.autoSwitch);
+  cfg.timeout = prefs.getUInt("timeout", cfg.timeout);
+  cfg.lat = prefs.getFloat("lat", cfg.lat);
+  cfg.lon = prefs.getFloat("lon", cfg.lon);
+  cfg.radius = prefs.getInt("radius", cfg.radius);
+  cfg.tz = prefs.getFloat("tz", cfg.tz);
+  prefs.getString("icao", cfg.icao).toCharArray(cfg.icao, sizeof(cfg.icao));
+  prefs.getString("lights", cfg.lights).toCharArray(cfg.lights, sizeof(cfg.lights));
+}
+
+void handleTouch() {
+  static uint32_t sampled, changed, downAt;
+  static bool raw, pressed, held;
+  uint32_t now = millis();
+  if (now - sampled < 16) return;
+  sampled = now;
+  float value = touchRead(TOUCH_PIN);
+  bool contact = value < baseline * (pressed ? TOUCH_RATIO + 0.06f : TOUCH_RATIO);
+  if (!contact && !pressed) baseline += (value - baseline) * 0.015f;
+  if (contact != raw) {
+    raw = contact;
+    changed = now;
+  }
+  if (now - changed >= 45 && pressed != raw) {
+    pressed = raw;
+    if (pressed) {
+      downAt = now;
+      held = false;
+    } else if (!held) {
+      chooseApp(activeApp % 3 + 1);
+    }
+  }
+  if (pressed && !held && now - downAt >= 800) {
+    held = true;
+    cfg.brightness = (cfg.brightness / 25 % 4 + 1) * 25;
+    setBacklight(cfg.brightness);
+    prefs.putUChar("brightness", cfg.brightness);
+    brightnessAt = now;
+    dirty = true;
+  }
+}
+
+bool validNumber(JsonVariantConst v, float lo, float hi) {
+  return v.is<float>() && v.as<float>() >= lo && v.as<float>() <= hi;
+}
+
+void receiveFlight() {
+  // Bound work per loop even if the LAN is busy. Only complete samples count.
+  for (int n = 0; n < 6; ++n) {
+    int size = udp.parsePacket();
+    if (size <= 0) break;
+    char packet[512];
+    if (size >= int(sizeof(packet))) { udp.clear(); continue; }
+    if (udp.read(packet, size) != size) continue;
+    JsonDocument d;
+    if (deserializeJson(d, packet, size, DeserializationOption::NestingLimit(2)) ||
+        !validNumber(d["hdg"], 0, 360) || !validNumber(d["sel"], 0, 360) ||
+        !validNumber(d["dtk"], 0, 360) || !validNumber(d["dist"], 0, 30000) ||
+        !validNumber(d["gs"], 0, 5000) || !validNumber(d["alt"], -5000, 150000) ||
+        !d["wpt"].is<const char *>()) continue;
+    Flight next{};
+    bool ok = true;
+    for (int i = 0; i < 4; ++i) {
+      JsonVariantConst bit = d[LIGHT_KEYS[i]];
+      if (!bit.is<int>() || (bit != 0 && bit != 1)) ok = false;
+      next.lights[i] = bit.as<int>() == 1;
+    }
+    if (!ok) continue;
+    next.heading = d["hdg"];
+    next.selected = d["sel"];
+    next.track = d["dtk"];
+    next.distance = d["dist"];
+    next.speed = d["gs"];
+    next.altitude = d["alt"];
+    strlcpy(next.waypoint, d["wpt"].as<const char *>(), sizeof(next.waypoint));
+    if (!live() && cfg.autoSwitch && activeApp == CLOCK_APP) {
+      activeApp = ND;
+      autoEntered = dirty = true;
+    }
+    flight = next;
+    received = true;
+    lastPacket = millis();
+  }
+  if (autoEntered && cfg.timeout && millis() - lastPacket >= cfg.timeout * 1000UL) {
+    activeApp = CLOCK_APP;
+    autoEntered = false;
+    dirty = true;
+  }
+}
+
+#include "Display.h"
+#include "Online.h"
+#include "Dashboard.h"
+
+void startPortal() {
+  setupMode = true;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.disconnect();
+  IPAddress address(192, 168, 4, 1);
+  WiFi.softAPConfig(address, address, IPAddress(255,255,255,0));
+  WiFi.softAP(AP_NAME, deviceKey.c_str());
+  dns.start(53, "*", address);
+  showNetwork(AP_NAME, address.toString(), true);
+  WiFi.scanNetworks(true);
+  portalRoutes();
+  server.begin();
+}
+
+void startStation() {
+  configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+  WiFi.setAutoReconnect(true);
+  WiFi.setSleep(false);
+  ArduinoOTA.setHostname(HOST);
+  ArduinoOTA.setPassword(deviceKey.c_str());
+  ArduinoOTA.onStart([]() {
+    ideBusy = true;
+    showMessage("Arduino OTA", "DO NOT POWER OFF");
+  });
+  ArduinoOTA.onError([](ota_error_t) {
+    ideBusy = false;
+    dirty = true;
+    updateMessage = "Arduino OTA failed";
+  });
+  ArduinoOTA.onEnd([]() { rebootSoon(); });
+  ArduinoOTA.begin();  // also calls MDNS.begin(HOST) and advertises _arduino
+  MDNS.addService("http", "tcp", 80);
+  udp.begin(UDP_PORT);
+  dashboardRoutes();
+  server.begin();
+  startWorker();
+  showNetwork("aerocube.local", WiFi.localIP().toString(), false);
+  onlineAt = millis();
+}
+
+void setup() {
+  Serial.begin(115200);
+  WiFi.persistent(false);
+  WiFi.setHostname(HOST);
+  WiFi.mode(WIFI_STA);
+  loadSettings();
+  ledcAttach(BACKLIGHT_PIN, 5000, 8);
+  setBacklight(0);
+  tft.init();
+  tft.setRotation(PANEL_ROTATION);
+  // RGB332 uses 57,600 bytes. Leave room for TLS on boards without PSRAM.
+  frame.setColorDepth(8);
+  if (!frame.createSprite(240, 240)) {
+    tft.fillScreen(TFT_BLACK);
+    tft.drawString("Framebuffer error", 12, 100, 2);
+    setBacklight(75);
+    delay(5000);
+    ESP.restart();
+  }
+  showMessage("AeroCube", "Connecting to Wi-Fi");
+  setBacklight(cfg.brightness);
+  for (int i = 0; i < 32; ++i) {
+    baseline += touchRead(TOUCH_PIN) / 32.0f;
+    delay(10);
+  }
+  String ssid = prefs.getString("wifi_ssid", "");
+  if (ssid.length()) {
+    String password = prefs.getString("wifi_pass", "");
+    if (!password.length()) WiFi.setMinSecurity(WIFI_AUTH_OPEN);
+    WiFi.begin(ssid.c_str(), password.length() ? password.c_str() : nullptr);
+    uint32_t start = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) delay(50);
+    if (WiFi.status() == WL_CONNECTED) { startStation(); return; }
+  }
+  startPortal();
+}
+
+void loop() {
+  delay(1);
+  if (rebooting) {
+    if (due(restartAt)) ESP.restart();
+    return;
+  }
+  if (setupMode) dns.processNextRequest();
+  server.handleClient();
+  if (setupMode || rebooting) return;
+  if (!webBusy && !installing()) ArduinoOTA.handle();
+  if (ideBusy || webBusy || rebooting) return;
+  serviceWorker();
+  if (rebooting || installing()) return;
+  handleTouch();
+  receiveFlight();
+  if (millis() - onlineAt < 6500) return;
+  static uint32_t painted;
+  if (dirty || millis() - painted >= (activeApp == ND ? 50U : 250U)) {
+    painted = millis();
+    drawApp();
+    dirty = false;
+  }
+}
