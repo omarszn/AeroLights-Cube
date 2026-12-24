@@ -2624,9 +2624,27 @@ bool applyAircraftPreset(const char* name) {
   return false;
 }
 
+// In MSFS Auto, the simulator owns the lights. When its packets stop (the sim
+// closed, the bridge stopped or the PC went away) switch everything off rather
+// than latching the last state. Manual mode and lights set while no sim was
+// streaming are never touched.
+constexpr uint32_t SIM_TIMEOUT_MS = 5000;
+bool simStreaming = false;
+uint32_t lastSimPacketMs = 0;
+
+void simLightsTimeout() {
+  if (cfgMan || !simStreaming || millis() - lastSimPacketMs < SIM_TIMEOUT_MS) return;
+  simStreaming = false;
+  cfgNav = cfgBcn = cfgStr = 0;
+  Serial.println("MSFS data stopped - lights off");
+}
+
 void handleUdp() {
+  simLightsTimeout();
   int packetSize = udp.parsePacket();
   if (packetSize <= 0 || cfgMan) return;
+  simStreaming = true;
+  lastSimPacketMs = millis();
 
   char buf[192];
   int len = udp.read(buf, sizeof(buf) - 1);

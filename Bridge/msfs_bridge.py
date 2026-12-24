@@ -86,6 +86,7 @@ LIGHT_KEYS = ("nav", "beacon", "strobe", "taxi")
 E_FAIL = -2147467259  # SimConnect_Open refuses with this while MSFS is not running
 WAITING = "Waiting for MSFS 2024..."
 _last_status = None
+_streamed = False  # simulator data reached the devices since the lights were last switched off
 
 
 def announce(message):
@@ -243,7 +244,27 @@ def dispatch(sock, cube, lights, payloads):
                 dest.warn(exc)
 
 
+def lights_off_payload(light_format):
+    """All lights off. No ACFT field, so the board keeps its aircraft preset."""
+    return b"0,0,0,0" if light_format == "csv" else b"NAV=0 BCN=0 STR=0"
+
+
+def switch_lights_off(sock, lights, light_format):
+    """Sent once when the simulator goes away, so the lights never latch on."""
+    if lights is None or not lights.address:
+        return
+    for _ in range(3):  # UDP: repeat briefly in case one datagram is lost
+        try:
+            sock.sendto(lights_off_payload(light_format), lights.address)
+        except OSError as exc:
+            lights.warn(exc)
+            return
+        time.sleep(0.05)
+    print("Lights switched off", flush=True)
+
+
 def run(args, sim, sock, cube, lights):
+    global _streamed
     start = deadline = last_good = time.monotonic()
     last_log = -math.inf
     last_bits = last_identity = None
@@ -258,6 +279,7 @@ def run(args, sim, sock, cube, lights):
         if packet is not None:
             last_good = time.monotonic()
             if sim is not None:
+                _streamed = True
                 announce("MSFS connected - sending flight data")
             if last_identity != sample[11:]:
                 last_identity = sample[11:]
@@ -297,6 +319,7 @@ def parse_args(argv=None):
 
 
 def main():
+    global _streamed
     args = parse_args()
     cube = Destination(args.cube, CUBE_PORT) if args.aerocube else None
     lights = Destination(args.lights_host, LIGHTS_PORT) if args.lights else None
@@ -305,17 +328,25 @@ def main():
             print("DEMO: transmitting simulated data", flush=True)
             return run(args, None, sock, cube, lights)
         announce(WAITING)
-        while True:
-            linked = False
-            try:
-                with simulator() as sim:
-                    linked = True
-                    run(args, sim, sock, cube, lights)
-            except ImportError as exc:
-                raise SystemExit("Install with: py -m pip install SimConnect==0.4.26") from exc
-            except OSError as exc:
-                announce(failure_message(exc, linked))
-                time.sleep(2)
+        try:
+            while True:
+                linked = False
+                try:
+                    with simulator() as sim:
+                        linked = True
+                        run(args, sim, sock, cube, lights)
+                except ImportError as exc:
+                    raise SystemExit("Install with: py -m pip install SimConnect==0.4.26") from exc
+                except OSError as exc:
+                    announce(failure_message(exc, linked))
+                    if _streamed:
+                        _streamed = False
+                        switch_lights_off(sock, lights, args.lights_format)
+                    time.sleep(2)
+        finally:
+            if _streamed:
+                _streamed = False
+                switch_lights_off(sock, lights, args.lights_format)
 
 
 if __name__ == "__main__":

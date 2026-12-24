@@ -81,6 +81,18 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(output.getvalue().splitlines(),
                          [bridge.WAITING, "MSFS connected - sending flight data", bridge.WAITING])
 
+    def test_lights_switch_off_when_sim_goes_away(self):
+        self.assertEqual(bridge.lights_off_payload("aircraftlights"), b"NAV=0 BCN=0 STR=0")
+        self.assertEqual(bridge.lights_off_payload("csv"), b"0,0,0,0")
+        sent = []
+        sock = SimpleNamespace(sendto=lambda data, address: sent.append((data, address)))
+        lights = SimpleNamespace(address=("192.168.0.101", 4210), warn=print)
+        with contextlib.redirect_stdout(io.StringIO()):
+            bridge.switch_lights_off(sock, lights, "aircraftlights")
+            bridge.switch_lights_off(sock, None, "aircraftlights")  # lights disabled
+            bridge.switch_lights_off(sock, SimpleNamespace(address=None), "csv")  # unresolved
+        self.assertEqual(sent, [(b"NAV=0 BCN=0 STR=0", ("192.168.0.101", 4210))] * 3)
+
     def test_invalid_data(self):
         sample = list(bridge.demo_sample(0))
         sample[3] = float("nan")
