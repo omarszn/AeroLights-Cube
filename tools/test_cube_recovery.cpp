@@ -2,6 +2,7 @@
 #include <cmath>
 #include <initializer_list>
 #include "../AeroCube/BootPolicy.h"
+#include "../AeroCube/CleanerPlan.h"
 #include "../AeroCube/DashboardAccess.h"
 #include "../AeroCube/ImageHeader.h"
 #include "../AeroCube/NavScale.h"
@@ -55,8 +56,20 @@ int main() {
   testTouch();
   for (auto path : {"/", "/status", "/diagnostics", "/api/diagnostics", "/map.js"})
     assert(!requiresDeviceKey(path, false, false));
-  for (auto path : {"/control", "/settings", "/check", "/map"})
+  for (auto path : {"/control", "/settings", "/check", "/map", "/cleaner/start", "/cleaner/stop"})
     assert(!requiresDeviceKey(path, true, false));
+  assert(requiresDeviceKey("/cleaner/start", true, true) && requiresDeviceKey("/cleaner/stop", false, false));
+
+  // Screen cleaner: 4 s per colour, white only in solid mode, bounded inputs.
+  assert(CleanerPlan::colour(CleanerPlan::Cycle, 0) == 0 && CleanerPlan::colour(CleanerPlan::Cycle, 3999) == 0);
+  assert(CleanerPlan::colour(CleanerPlan::Cycle, 4000) == 1 && CleanerPlan::colour(CleanerPlan::Cycle, 12000) == 3);
+  assert(CleanerPlan::colour(CleanerPlan::Cycle, 16000) == 0 && CleanerPlan::colour(CleanerPlan::White, 9000) == 0);
+  assert(CleanerPlan::valid(0, 15, 50) && CleanerPlan::valid(1, 30, 100) && CleanerPlan::valid(0, 0, 10));
+  assert(!CleanerPlan::valid(2, 15, 50) && !CleanerPlan::valid(0, 20, 50) && !CleanerPlan::valid(0, 15, 9));
+  assert(!CleanerPlan::valid(0, 15, 101) && !CleanerPlan::valid(-1, 15, 50));
+  assert(CleanerPlan::remaining(0, 123456) == -1);
+  assert(CleanerPlan::remaining(900000, 0) == 900 && CleanerPlan::remaining(900000, 899001) == 1);
+  assert(CleanerPlan::remaining(900000, 900000) == 0 && CleanerPlan::remaining(900000, 999999) == 0);
   for (bool hotspot : {false, true}) {
     for (auto path : {"/update", "/fallback", "/install", "/reset", "/rollback", "/recovery", "/screen", "/password", "/unknown"}) {
       assert(requiresDeviceKey(path, false, hotspot));

@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.12
+# AeroCube dashboard and recovery · v2.5.13
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -90,6 +90,24 @@ erase the device key or change the lights. The lights have their own IP and
   to use Open-Meteo at the radar center. Select **Save settings** for these
   fields and the automation settings. Check **Time sync** and the app status
   lines if internet data is missing.
+
+## Screen cleaner (image retention fix)
+
+Long-running static screens at high brightness can leave faint ghost text on
+the IPS panel. **System & updates → Screen cleaner** fills the whole display
+with solid colour, with no text at all, so every subpixel is exercised evenly:
+
+- **Color cycle** shows white, red, green and blue for 4 seconds each;
+  **Solid white** holds white.
+- **Duration** is 15 min (default), 30 min or continuous until stopped. The
+  dashboard shows the time remaining.
+- **Brightness** defaults to 50% to keep the backlight cool during long runs.
+
+Stop it with **Stop cleaner** or a tap (or hold) on the top of the cube. When it
+stops or the timer ends, the cube returns to its app at the saved brightness.
+The app keeps running underneath, so if MSFS connects meanwhile the cube comes
+back on navigation. Wi-Fi, the dashboard, UDP and updates keep working while
+cleaning. Repeat a few times for stubborn ghosting.
 
 ## Radar map and zoom
 
