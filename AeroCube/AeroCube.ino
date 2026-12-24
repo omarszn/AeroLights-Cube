@@ -185,6 +185,15 @@ void readPadTask(void *) {
 
 void processTouch(uint32_t value, uint32_t now) {
   static uint8_t pressedApp;
+  // Median of three rejects the single-sample dips Wi-Fi bursts cause on T9.
+  static uint32_t recent[3];
+  if (value) {
+    recent[0]=recent[1]; recent[1]=recent[2]; recent[2]=value;
+    if (recent[0]) {
+      const uint32_t a=recent[0], b=recent[1], c=recent[2];
+      value = max(min(a,b),min(max(a,b),c));
+    }
+  }
   bool wasPressed=button.pressed;
   auto event=button.sample(value,now,cfg.sensitivity);
   if (!wasPressed && button.pressed) pressedApp=activeApp;
