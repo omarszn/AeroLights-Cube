@@ -21,7 +21,7 @@ AEROCUBE_HOST = "aerocube.local"
 LIGHTS_PORT = 4210
 CUBE_PORT = 4211
 LIGHTS_FORMAT = "aircraftlights"  # "csv" only for a different four-bit receiver
-SIMBRIEF_USER = ""  # SimBrief username or Pilot ID: the cube shows your latest OFP's route
+SIMBRIEF_USER = "1467903"  # SimBrief username or Pilot ID: the cube shows your latest OFP's route
 POLL_HZ = 20
 
 # First match wins. Keep the identifiers in sync with the AircraftLights library.
