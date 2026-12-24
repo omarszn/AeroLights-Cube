@@ -58,7 +58,7 @@ int main() {
   for (auto path : {"/control", "/settings", "/check", "/map"})
     assert(!requiresDeviceKey(path, true, false));
   for (bool hotspot : {false, true}) {
-    for (auto path : {"/update", "/fallback", "/install", "/reset", "/rollback", "/recovery", "/screen", "/unknown"}) {
+    for (auto path : {"/update", "/fallback", "/install", "/reset", "/rollback", "/recovery", "/screen", "/password", "/unknown"}) {
       assert(requiresDeviceKey(path, false, hotspot));
       assert(requiresDeviceKey(path, true, hotspot));
     }
@@ -71,6 +71,11 @@ int main() {
   assert(requiresDeviceKey("/join", true, false));
   assert(requiresDeviceKey("/status", true, false));
   assert(requiresDeviceKey("/map", true, true));
+
+  // Device key: 8-20 letters and digits, so it is always a valid WPA2 key.
+  assert(validDeviceKey("12345678") && validDeviceKey("Abcdefgh1234567890XY"));
+  assert(!validDeviceKey("1234567") && !validDeviceKey("123456789012345678901"));
+  assert(!validDeviceKey("1234 5678") && !validDeviceKey("abcdefg!") && !validDeviceKey(""));
 
   static_assert(sizeof(Atlas::pixels) == 9*10000);
   for (int range : Atlas::ranges) {

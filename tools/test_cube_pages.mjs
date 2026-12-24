@@ -62,13 +62,20 @@ ui.screen.getContext = () => ({
   setLineDash:noop, fillText:noop,
 });
 const state = {app:3,startup:3,brightness:75,radius:40,navRange:40,map:true,live:false,targets:2,radarColor:0,mapDim:false,clockTheme:0,tz:4,icao:'OMSJ'};
-const posts = [];
+const posts = [], passwords = [];
 const dashboard = vm.createContext({
   document:{getElementById:id=>ui[id]}, URLSearchParams,
   setTimeout:fn=>{nextPoll=fn;},
   fetch:async (path,options)=>{
     assert.notEqual(path.slice(0,7),'/screen','Dashboard must not stream frames from the cube');
     if(path==='/status')return {ok:true,json:async()=>({...state})};
+    if(path==='/password'){
+      assert.equal(options.headers['X-AeroCube'],'1');
+      const body=Object.fromEntries(options.body);
+      passwords.push(body);
+      if(body.current!=='OldKey1234')return {ok:false,text:async()=>'Current password is incorrect'};
+      return {ok:true,json:async()=>({message:'Password changed. Sign in again with the new password.'})};
+    }
     assert.equal(path,'/control');
     assert.equal(options.headers['X-AeroCube'],'1');
     const body=Object.fromEntries(options.body);
@@ -111,6 +118,27 @@ assert.equal(state.radius,40);
 assert.equal(state.app,2);
 await ui.out.onclick();
 assert.deepEqual(posts.slice(-2),[{navZoom:'in'},{navZoom:'out'}]);
+
+// Admin password form: validated in the page, then sent once with the old key.
+const submitPassword=async(current,next,repeat)=>{
+  ui.pwCurrent.value=current;ui.pwNew.value=next;ui.pwRepeat.value=repeat;
+  ui.passwordForm.reset=()=>{};
+  await ui.passwordForm.onsubmit({preventDefault(){},target:ui.passwordForm});
+};
+await submitPassword('OldKey1234','NewKey5678','Different99');
+assert.match(ui.pwState.textContent,/do not match/);
+await submitPassword('OldKey1234','short','short');
+assert.match(ui.pwState.textContent,/8–20/);
+await submitPassword('OldKey1234','bad key!!!','bad key!!!');
+assert.match(ui.pwState.textContent,/8–20/);
+assert.equal(passwords.length,0,'Invalid input must never reach the cube');
+await submitPassword('WrongKey000','NewKey5678','NewKey5678');
+assert.equal(ui.pwState.textContent,'Current password is incorrect');
+assert.equal(ui.pwSave.disabled,false);
+await submitPassword('OldKey1234','NewKey5678','NewKey5678');
+assert.deepEqual(passwords.slice(-1),[{current:'OldKey1234',next:'NewKey5678'}]);
+assert.match(ui.pwState.textContent,/Password changed/);
+assert.equal(ui.pwSave.disabled,true);
 
 const diag={},pad={pin:32,touch:1624,baseline:1626,sensitivity:1,threshold:1560,low:1520,taps:1,holds:0};
 let monitor;

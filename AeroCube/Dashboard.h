@@ -239,6 +239,24 @@ void saveControls() {
   } else return reject("Invalid control");
   reply();
 }
+// Changes the admin password (the device key) for good: it is written to NVS,
+// verified by reading it back, and applied to the live web login and the
+// Arduino IDE uploader. Only on the home network, and only with the old key.
+void changePassword() {
+  if (!editable()) return;
+  if (setupMode) return reject("Join your home Wi-Fi network to change the password",409);
+  const String current = server.arg("current"), next = server.arg("next");
+  if (current != deviceKey) return reject("Current password is incorrect",403);
+  if (!validDeviceKey(next.c_str())) return reject("Use 8–20 letters and digits");
+  if (next == deviceKey) return reject("Choose a different password");
+  if (!prefs.putString("key",next) || prefs.getString("key","") != next) {
+    prefs.putString("key",deviceKey);
+    return reject("Password could not be saved",500);
+  }
+  deviceKey = next;
+  ArduinoOTA.setPassword(deviceKey.c_str());
+  reply("Password changed. Sign in again with the new password.");
+}
 void saveSettings() {
   if (!editable()) return;
   double lat, lon, radius, tz, timeout, automatic;
@@ -464,6 +482,7 @@ void dashboardRoutes() {
   server.on("/map",HTTP_POST,receiveMap);
   server.on("/control",HTTP_POST,saveControls);
   server.on("/settings",HTTP_POST,saveSettings);
+  server.on("/password",HTTP_POST,changePassword);
   server.on("/reset",HTTP_POST,[](){
     if (!editable()) return;
     prefs.remove("wifi_ssid");
