@@ -1,6 +1,8 @@
 """Offline contract checks. No SimConnect installation, network or hardware needed."""
 
+import contextlib
 import ctypes as ct
+import io
 import json
 import struct
 import unittest
@@ -59,6 +61,25 @@ class BridgeTests(unittest.TestCase):
         dll = FakeDispatch(response(230), struct.pack("<3I", 12, 0, 3))
         with self.assertRaises(ConnectionError):
             bridge.read_sample(SimpleNamespace(dll=dll, hSimConnect=42))
+
+    def test_waiting_for_msfs_is_quiet_and_announced_once(self):
+        refused = OSError("Unspecified error")
+        refused.winerror = bridge.E_FAIL
+        self.assertEqual(bridge.failure_message(refused, False), bridge.WAITING)
+        self.assertEqual(bridge.failure_message(refused, True), "MSFS disconnected. " + bridge.WAITING)
+        self.assertEqual(bridge.failure_message(ConnectionError("MSFS exited"), True),
+                         "MSFS exited. " + bridge.WAITING)
+        # A genuine setup problem must stay visible, not look like "waiting".
+        self.assertIn("retrying", bridge.failure_message(FileNotFoundError("SimConnect.dll"), False))
+        output = io.StringIO()
+        bridge._last_status = None
+        with contextlib.redirect_stdout(output):
+            for _ in range(20):
+                bridge.announce(bridge.WAITING)
+            bridge.announce("MSFS connected - sending flight data")
+            bridge.announce(bridge.WAITING)
+        self.assertEqual(output.getvalue().splitlines(),
+                         [bridge.WAITING, "MSFS connected - sending flight data", bridge.WAITING])
 
     def test_invalid_data(self):
         sample = list(bridge.demo_sample(0))
