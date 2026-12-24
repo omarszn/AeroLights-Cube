@@ -54,6 +54,57 @@ def parse_pln(data):
     return route
 
 
+_FLT_COORD = re.compile(r"([NSEW])\s*(\d+)\D+([\d.]+)")
+FLT_FIXES = "AINVU"   # airport, intersection, NDB, VOR, user waypoint (not climb/descent/pattern markers)
+FLT_SECTIONS = ("[ATC_ActiveFlightPlan.0]", "[ATC_RequestedFlightPlan.0]")
+
+
+def _flt_angle(text):
+    match = _FLT_COORD.search(text)
+    if not match:
+        raise ValueError(f"Bad coordinate: {text!r}")
+    hemi, degrees, minutes = match.groups()
+    value = int(degrees) + float(minutes) / 60
+    return -value if hemi in "SW" else value
+
+
+def parse_flt(data):
+    """[(ident, lat, lon), ...] from an MSFS .FLT file (CustomFlight.FLT).
+
+    The sim writes the plan of the flight you started to
+    [ATC_RequestedFlightPlan.0] (or [ATC_ActiveFlightPlan.0] in saved flights),
+    one `waypoint.N=region, ident, , name, type, lat, lon, ...` line per fix,
+    already with coordinates.
+    """
+    plans = {name: [] for name in FLT_SECTIONS}
+    section = None
+    for line in data.decode("latin-1").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            section = line
+        elif section in plans and line.startswith("waypoint."):
+            fields = [f.strip() for f in line.partition("=")[2].split(",")]
+            if len(fields) < 7 or fields[4] not in FLT_FIXES or not fields[1]:
+                continue
+            point = (_ident(fields[1]), _flt_angle(fields[5]), _flt_angle(fields[6]))
+            if not plans[section] or plans[section][-1][0] != point[0]:
+                plans[section].append(point)
+    for name in FLT_SECTIONS:  # the active plan wins when the flight was saved in the air
+        if len(plans[name]) >= 2:
+            return plans[name]
+    raise ValueError("Flight has no flight plan")
+
+
+def msfs_flight_files():
+    """Where MSFS 2024 (and 2020) write the flight you just started."""
+    local, roaming = (Path(os.environ.get(k, "")) for k in ("LOCALAPPDATA", "APPDATA"))
+    tail = Path("MISSIONS/Custom/CustomFlight/CustomFlight.FLT")
+    return [local / "Packages/Microsoft.Limitless_8wekyb3d8bbwe/LocalState" / tail,
+            roaming / "Microsoft Flight Simulator 2024" / tail,
+            local / "Packages/Microsoft.FlightSimulator_8wekyb3d8bbwe/LocalState" / tail,
+            roaming / "Microsoft Flight Simulator" / tail]
+
+
 def _ident(text):
     return "".join(c for c in str(text).upper() if c.isalnum())[:6] or "WPT"
 
@@ -226,7 +277,8 @@ def default_plan_dirs():
 class PlanSource:
     """Newest .PLN among the given files or folders, reloaded when it changes."""
 
-    def __init__(self, places):
+    def __init__(self, places, parse=None):
+        self.parse = parse or parse_pln
         self.places = [Path(p) for p in places]
         self.path = self.mtime = None
         self.route = None
@@ -259,11 +311,11 @@ class PlanSource:
             if newest and (newest[0], newest[1]) != (self.path, self.mtime):
                 self.path, self.mtime = newest
                 try:
-                    self.route = parse_pln(newest[0].read_bytes())
+                    self.route = self.parse(newest[0].read_bytes())
                     self.tracker = Tracker(self.route)
                     print(f"Flight plan: {newest[0].name} ({len(self.route)} waypoints, "
                           f"{self.route[0][0]} -> {self.route[-1][0]})", flush=True)
                 except (OSError, ValueError, ET.ParseError) as exc:
                     self.route = self.tracker = None
-                    print(f"Flight plan {newest[0].name} ignored: {exc}", flush=True)
+                    print(f"Flight plan in {newest[0].name} ignored: {exc}", flush=True)
         return self.tracker

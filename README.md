@@ -121,13 +121,16 @@ py Bridge\msfs_bridge.py --lights-host 192.168.0.101 --cube-host 192.168.0.102
 
 `--no-aerocube` sends lights only; `--no-lights` sends cube only. Permanent
 defaults are `ENABLE_AIRCRAFT_LIGHTS` and `ENABLE_AEROCUBE` in the script.
-MSFS only exposes the current GPS leg over SimConnect, so the full route on
-the cube comes from your latest SimBrief OFP: set `SIMBRIEF_USER` in the
-script (or pass `--simbrief USER`, username or Pilot ID). It is refreshed
-every two minutes, so generating a new OFP is all you need to do. Without
-SimBrief, or when its plan doesn't match where you are, the bridge uses the
-newest `.PLN` file in Documents, Downloads or Documents\Little Navmap
-(`--plan PATH` to point elsewhere).
+SimConnect only exposes the current GPS leg, but MSFS writes the full plan of
+the flight you start (World Map or Free Flight) to `CustomFlight.FLT`, with
+coordinates for every fix, and the bridge reads it automatically: nothing to
+download or generate. Plans are tried in this order and the first one that
+matches where the aircraft is (within 100 NM) wins: that MSFS file, then your
+latest SimBrief OFP (`SIMBRIEF_USER` in the script, or `--simbrief USER`;
+refreshed every two minutes), then the newest `.PLN` file in Documents,
+Downloads or Documents\Little Navmap (`--plan PATH` to point elsewhere).
+The sim writes the file when a flight starts, so route changes made later in
+an aircraft's FMC are not seen.
 `--demo` sends synthetic telemetry to the enabled devices without MSFS.
 Use `--demo --no-lights` if you don't want physical lights to flash.
 

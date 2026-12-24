@@ -153,6 +153,32 @@ class BridgeTests(unittest.TestCase):
         sample[14] = 0
         self.assertEqual(bridge.telemetry(sample)["fuel"], -1)
 
+    def test_msfs_flight_file_route(self):
+        # Bytes as MSFS writes them: cp1252 degree sign, decimal minutes, pseudo fixes between real ones.
+        flt = ("[Main]\nTitle=x\n[ATC_Aircraft.0]\nActiveFlightPlan=False\n"
+               "[ATC_RequestedFlightPlan.0]\nflightplan_version=2\n"
+               "waypoint.0=OE, OERK, , OERK, A, N24\xb0 57.7667', E46\xb0 42.4833', +002021.92, , , , , , NONE\n"
+               "waypoint.1=OE, ITUNI, , ITUNI, I, N25\xb0 30.9500', E47\xb0 58.0833', +030666.76, N687, , , , , NONE\n"
+               "waypoint.2=, ALTC, , ALTC, G, N25\xb0 30.9500', E47\xb0 58.0833', +030666.76, , , , , , NONE\n"
+               "waypoint.3=, ECLB, , EndOfClimbSection, E, N25\xb0 33.6746', E48\xb0 4.8021', +033000.00, , , , , , NONE\n"
+               "waypoint.4=OB, BHR, , BHR, V, S26\xb0 15.5000', W50\xb0 39.3197', +008211.21, A453, , , , , NONE\n"
+               "waypoint.5=, LAND, , TT:ATC.VFR_PATTERN.LANDING, P, N27\xb0 51.7693', E78\xb0 8.4765', +000597.52, , , , , , NONE\n"
+               "waypoint.6=VI, VIAH, , VIAH, A, N27\xb0 51.6569', E78\xb0 8.8149', +000604.31, , , , , , NONE\n"
+               "[Other]\nwaypoint.9=XX, NOPE, , NOPE, I, N1\xb0 0.0000', E1\xb0 0.0000', +0\n").encode("latin-1")
+        route = flight_plan.parse_flt(flt)
+        self.assertEqual([p[0] for p in route], ["OERK", "ITUNI", "BHR", "VIAH"])
+        self.assertAlmostEqual(route[0][1], 24 + 57.7667 / 60)
+        self.assertAlmostEqual(route[0][2], 46 + 42.4833 / 60)
+        self.assertAlmostEqual(route[2][1], -(26 + 15.5 / 60))   # southern/western hemispheres
+        self.assertAlmostEqual(route[2][2], -(50 + 39.3197 / 60))
+        with self.assertRaises(ValueError):
+            flight_plan.parse_flt(b"[Main]\n[ATC_RequestedFlightPlan.0]\nflightplan_version=2\n")
+        active = flt.replace(b"[Main]", b"[ATC_ActiveFlightPlan.0]\n"
+                             b"waypoint.0=OE, AAA, , AAA, A, N10\xb0 0.0000', E10\xb0 0.0000', +0\n"
+                             b"waypoint.1=OE, BBB, , BBB, I, N11\xb0 0.0000', E10\xb0 0.0000', +0\n[Main]")
+        self.assertEqual([p[0] for p in flight_plan.parse_flt(active)], ["AAA", "BBB"])
+        self.assertTrue(all(isinstance(path, type(flight_plan.Path())) for path in flight_plan.msfs_flight_files()))
+
     def test_simbrief_ofp_becomes_route_and_wins_over_pln(self):
         def fix(ident, lat, lon):
             return {"ident": ident, "pos_lat": str(lat), "pos_long": str(lon)}
