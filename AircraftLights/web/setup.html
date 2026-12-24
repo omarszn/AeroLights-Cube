@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AircraftLights Wi‑Fi Setup</title>
+<style>
+  :root { --bg:#070b12; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; --red:#f85149; }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { width:100%; max-width:440px; background:var(--card); border:1px solid var(--border); border-radius:14px; padding:22px 22px 18px; }
+  h1 { font-size:1.2rem; margin:0 0 4px; }
+  .sub { font-size:0.78rem; color:var(--muted); margin:0 0 16px; line-height:1.45; }
+  .step { font-size:0.7rem; color:#58a6ff; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:8px; }
+  .list { max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:8px; margin-bottom:12px; background:rgba(13,17,23,0.55); scrollbar-width:thin; scrollbar-color:#484f58 #0d1117; }
+  .list::-webkit-scrollbar { width:8px; }
+  .list::-webkit-scrollbar-track { background:#0d1117; border-radius:8px; }
+  .list::-webkit-scrollbar-thumb { background:#484f58; border-radius:8px; border:2px solid #0d1117; }
+  .list::-webkit-scrollbar-thumb:hover { background:#6e7681; }
+  .list::-webkit-scrollbar-button { display:none; width:0; height:0; }
+  .net { display:flex; justify-content:space-between; gap:8px; padding:10px 12px; border-bottom:1px solid var(--border); cursor:pointer; font-size:0.86rem; }
+  .net:last-child { border-bottom:0; }
+  .net:hover, .net.active { background:#1f2937; }
+  .net .rssi { color:var(--muted); font-size:0.75rem; font-variant-numeric:tabular-nums; }
+  .field { margin-bottom:10px; }
+  .field label { display:block; font-size:0.72rem; color:var(--muted); margin-bottom:4px; }
+  .field input { width:100%; background:#0d1117; border:1px solid var(--border); border-radius:7px; color:var(--text); padding:10px 12px; font-size:0.9rem; }
+  .row { display:flex; gap:8px; margin-top:12px; }
+  button { flex:1; background:var(--accent); color:#fff; border:1px solid var(--accent); padding:11px 12px; border-radius:8px; cursor:pointer; font-weight:600; font-size:0.86rem; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  button.secondary { background:#21262d; border-color:var(--border); color:var(--text); }
+  button:disabled { opacity:0.55; cursor:not-allowed; }
+  .spin { width:14px; height:14px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; flex-shrink:0; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #msg { font-size:0.8rem; color:var(--muted); min-height:1.3em; margin-top:12px; line-height:1.4; display:flex; align-items:center; gap:8px; }
+  #msg.ok { color:var(--green); }
+  #msg.err { color:var(--red); }
+  .hint { font-size:0.7rem; color:var(--muted); margin-top:14px; line-height:1.4; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="step" id="stepLbl">Step 1 of 2</div>
+    <h1>Connect AircraftLights</h1>
+    <p class="sub">If Windows opens <strong>MSN</strong>, your PC still has internet (Ethernet/other Wi‑Fi). Disconnect those, stay on <strong>AircraftLights-Setup</strong> only, then open <strong>http://4.3.2.1/</strong>. Pick your home network below.</p>
+    <div id="panelScan">
+      <div class="row" style="margin:0 0 8px;">
+        <button type="button" id="btnScan" class="secondary"><span id="scanSpin" class="spin" style="display:none"></span><span id="scanLbl">Scan networks</span></button>
+      </div>
+      <div class="list" id="netList"><div class="net"><span style="color:var(--muted)">Tap Scan to find routers…</span></div></div>
+      <div class="field"><label>Network (SSID)</label><input id="ssid" maxlength="32" placeholder="Select or type SSID"></div>
+      <div class="field"><label>Password</label><input id="pass" type="password" maxlength="64" placeholder="Router password"></div>
+      <div class="row"><button type="button" id="btnGo">Save &amp; Connect</button></div>
+    </div>
+    <div id="panelDone" style="display:none;">
+      <p class="sub" id="doneText" style="margin:0;"></p>
+      <div class="row"><button type="button" id="btnOpen">Open dashboard</button></div>
+    </div>
+    <div id="msg"></div>
+    <div class="row" id="manualRow" style="display:none;margin-top:8px;">
+      <button type="button" id="btnOpenManual" class="secondary">Open manually if redirect doesn’t start</button>
+    </div>
+    <p class="hint">Hotspot: <strong>AircraftLights-Setup</strong> (open) · Portal: <strong>http://4.3.2.1/</strong> · Hold <strong>BOOT</strong> 2s at reset to reopen setup.</p>
+  </div>
+<script>
+const list = document.getElementById('netList');
+const ssidEl = document.getElementById('ssid');
+const passEl = document.getElementById('pass');
+const msg = document.getElementById('msg');
+const btnScan = document.getElementById('btnScan');
+const btnGo = document.getElementById('btnGo');
+const panelScan = document.getElementById('panelScan');
+const panelDone = document.getElementById('panelDone');
+const doneText = document.getElementById('doneText');
+const stepLbl = document.getElementById('stepLbl');
+const manualRow = document.getElementById('manualRow');
+let dashUrl = 'http://aircraftlights.local/';
+let probeTimer = null;
+
+const scanSpin = document.getElementById('scanSpin');
+const scanLbl = document.getElementById('scanLbl');
+
+function setMsg(t, cls, spinning){
+  msg.className = cls||'';
+  if (spinning) {
+    msg.innerHTML = '<span class="spin" aria-hidden="true"></span><span></span>';
+    msg.lastChild.textContent = t||'';
+  } else {
+    msg.textContent = t||'';
+  }
+}
+
+function setScanning(on){
+  btnScan.disabled = on;
+  scanSpin.style.display = on ? 'inline-block' : 'none';
+  scanLbl.textContent = on ? 'Scanning…' : 'Scan networks';
+}
+
+function rssiLabel(v){
+  if (v >= -55) return 'Strong';
+  if (v >= -70) return 'Good';
+  if (v >= -80) return 'Fair';
+  return 'Weak';
+}
+
+btnScan.onclick = ()=>{
+  setScanning(true);
+  setMsg('Looking for Wi‑Fi networks…', '', true);
+  fetch('/wifi/scan', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    const nets = d.networks || [];
+    list.innerHTML = '';
+    if (!nets.length) {
+      list.innerHTML = '<div class="net"><span style="color:var(--muted)">No networks found - try again</span></div>';
+    }
+    nets.forEach(n=>{
+      const el = document.createElement('div');
+      el.className = 'net';
+      el.innerHTML = '<span>' + (n.secure ? '🔒 ' : '') + n.ssid + '</span><span class="rssi">' + rssiLabel(n.rssi) + ' ' + n.rssi + 'dBm</span>';
+      el.onclick = ()=>{
+        [...list.children].forEach(c=>c.classList.remove('active'));
+        el.classList.add('active');
+        ssidEl.value = n.ssid;
+        passEl.focus();
+      };
+      list.appendChild(el);
+    });
+    setMsg(nets.length ? ('Found ' + nets.length + ' network(s)') : '');
+  }).catch(()=>setMsg('Scan failed','err')).finally(()=>setScanning(false));
+};
+
+function startProbe(ip){
+  const urls = [];
+  if (ip) urls.push('http://' + ip + '/');
+  urls.push('http://aircraftlights.local/');
+  dashUrl = urls[0];
+  let i = 0;
+  if (probeTimer) clearInterval(probeTimer);
+  probeTimer = setInterval(()=>{
+    const u = urls[i % urls.length];
+    i++;
+    fetch(u + 'config', {cache:'no-store', mode:'cors'})
+      .then(r=>{ if (!r.ok) throw 0; dashUrl = u; clearInterval(probeTimer); location.replace(u); })
+      .catch(()=>{});
+  }, 1600);
+}
+
+btnGo.onclick = ()=>{
+  const ssid = ssidEl.value.trim();
+  const pass = passEl.value;
+  if (!ssid) { setMsg('Select or enter an SSID','err'); return; }
+  btnGo.disabled = true; btnScan.disabled = true;
+  stepLbl.textContent = 'Step 2 of 2';
+  setMsg('Saving & joining “' + ssid + '”… keep this page open.');
+  const body = 'ssid=' + encodeURIComponent(ssid) + '&pass=' + encodeURIComponent(pass);
+  fetch('/wifi/connect', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body, cache:'no-store'})
+    .then(r=>r.json()).then(d=>{
+      if (!d.ok) {
+        setMsg(d.msg || 'Could not connect - check password','err');
+        btnGo.disabled = false; btnScan.disabled = false;
+        stepLbl.textContent = 'Step 1 of 2';
+        return;
+      }
+      panelScan.style.display = 'none';
+      panelDone.style.display = 'block';
+      manualRow.style.display = 'flex';
+      dashUrl = d.ip ? ('http://' + d.ip + '/') : 'http://aircraftlights.local/';
+      doneText.innerHTML = 'Joined <strong>' + (d.ssid||ssid) + '</strong> as <strong>' + (d.ip||'…') + '</strong>. Setup hotspot is closing - reconnect this browser to that Wi‑Fi, then this page opens the dashboard.';
+      setMsg('Waiting for your browser to reach the device on your router…','ok');
+      startProbe(d.ip);
+    }).catch(()=>{
+      setMsg('Request failed - if the hotspot dropped, join your router and open http://aircraftlights.local/','err');
+      btnGo.disabled = false; btnScan.disabled = false;
+    });
+};
+
+function openDash(){ location.href = dashUrl; }
+document.getElementById('btnOpen').onclick = openDash;
+document.getElementById('btnOpenManual').onclick = openDash;
+fetch('/wifi/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+  if (d.ssid) ssidEl.value = d.ssid;
+}).catch(()=>{});
+setTimeout(()=>btnScan.click(), 400);
+</script>
+</body>
+</html>

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AircraftLights Settings</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; --red:#f85149; }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; scrollbar-width:thin; scrollbar-color:#484f58 #0d1117; }
+  *::-webkit-scrollbar { width:8px; height:8px; }
+  *::-webkit-scrollbar-track { background:#0d1117; border-radius:8px; }
+  *::-webkit-scrollbar-thumb { background:#484f58; border-radius:8px; border:2px solid #0d1117; }
+  *::-webkit-scrollbar-thumb:hover { background:#6e7681; }
+  *::-webkit-scrollbar-button { display:none !important; width:0 !important; height:0 !important; }
+  *::-webkit-scrollbar-corner { background:transparent; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); display:flex; align-items:flex-start; justify-content:center; padding:20px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .wrap { width:100%; max-width:480px; display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px 24px; }
+  h1 { font-size:1.15rem; margin:0 0 6px; }
+  h2 { font-size:0.78rem; margin:0 0 10px; color:#c9d1d9; letter-spacing:0.04em; text-transform:uppercase; }
+  .sub { font-size:0.78rem; color:var(--muted); margin:0 0 14px; line-height:1.45; }
+  .sub a { color:#58a6ff; text-decoration:none; }
+  .meta { font-size:0.8rem; color:var(--muted); margin-bottom:12px; line-height:1.5; }
+  .meta strong { color:var(--text); font-weight:600; }
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  label.file { display:block; border:1px dashed var(--border); border-radius:8px; padding:18px 14px; text-align:center; color:var(--muted); font-size:0.85rem; cursor:pointer; margin-bottom:14px; transition:0.15s; }
+  label.file:hover { border-color:#58a6ff; color:#c9d1d9; }
+  input[type=file] { display:none; }
+  #fileName { display:block; margin-top:8px; color:var(--text); font-size:0.8rem; word-break:break-all; }
+  .bar { height:10px; background:#21262d; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin-bottom:10px; }
+  .fill { height:100%; width:0%; background:var(--accent); transition:width 0.15s ease; }
+  #status, #ghMsg { font-size:0.8rem; color:var(--muted); min-height:1.2em; margin-bottom:12px; }
+  #status.ok, #ghMsg.ok { color:var(--green); }
+  #status.err, #ghMsg.err { color:var(--red); }
+  button, .btn { flex:1; background:var(--accent); color:#fff; border:1px solid var(--accent); padding:10px 12px; border-radius:8px; cursor:pointer; font-weight:600; font-size:0.84rem; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  button.secondary, .btn.secondary { background:#21262d; border-color:var(--border); color:var(--text); }
+  button:disabled { opacity:0.45; cursor:not-allowed; }
+  .spin { width:14px; height:14px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; flex-shrink:0; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; font-size:0.82rem; }
+  .hint { font-size:0.72rem; color:var(--muted); margin-top:12px; line-height:1.4; }
+  #ghNotes { display:none; margin:0 0 12px; padding:12px 14px; background:linear-gradient(180deg,#121821 0%,#0d1117 100%); border:1px solid var(--border); border-radius:8px; }
+  #ghNotes .fw-notes-label { font-size:0.65rem; letter-spacing:0.06em; text-transform:uppercase; color:#58a6ff; margin-bottom:6px; font-weight:600; }
+  #ghNotes .fw-notes-body { color:#c9d1d9; font-size:0.78rem; white-space:pre-wrap; line-height:1.45; max-height:120px; overflow:auto; overflow-x:hidden; }
+  #ghProgWrap { display:none; margin-bottom:12px; }
+  #ghProgLabel { font-size:0.78rem; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; gap:8px; }
+  .field { margin-bottom:10px; }
+  .field label { display:block; font-size:0.75rem; color:var(--muted); margin-bottom:4px; }
+  .field input { width:100%; background:#0d1117; border:1px solid var(--border); border-radius:7px; color:var(--text); padding:8px 10px; font-size:0.85rem; }
+  #wifiMsg { font-size:0.8rem; color:var(--muted); min-height:1.2em; margin:8px 0 10px; }
+  #wifiMsg.ok { color:var(--green); }
+  #wifiMsg.err { color:var(--red); }
+  #lagSlider { width:100%; accent-color:var(--accent); }
+  @media (max-width: 480px) {
+    body { padding:12px 10px calc(20px + env(safe-area-inset-bottom, 0px)); }
+    .card { padding:16px; }
+    .toggle { flex-direction:column; align-items:stretch; gap:8px; }
+    .toggle button { width:100%; min-height:44px; }
+    .row { flex-direction:column; }
+    button, .btn { min-height:44px; }
+    #lagSlider { height:28px; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Settings</h1>
+      <p class="sub"><a href="/">← Back to dashboard</a> · Wi‑Fi, firmware updates &amp; OTA</p>
+      <h2>Wi‑Fi (stored in device NVS)</h2>
+      <p class="sub" style="margin-bottom:10px;">Router credentials live only in NVS on this board - OTA never overwrites them. Change network here, or forget to re-run the setup portal.</p>
+      <div class="meta" id="wifiLinkMeta">
+        Connected to: <strong id="wifiConnSsid">…</strong><br>
+        Board IP: <strong id="wifiConnIp">…</strong>
+      </div>
+      <div class="field"><label for="wifiSsid">SSID</label><input id="wifiSsid" type="text" maxlength="32" autocomplete="off"></div>
+      <div class="field"><label for="wifiPass">Password (leave blank to keep current)</label><input id="wifiPass" type="password" maxlength="64" autocomplete="new-password" placeholder="••••••••"></div>
+      <div id="wifiMsg"></div>
+      <div class="row">
+        <button type="button" id="btnWifiForget" class="secondary">Forget &amp; Setup Portal</button>
+        <button type="button" id="btnWifi">Save &amp; Reboot</button>
+      </div>
+      <p class="hint">Setup hotspot: <code>AircraftLights-Setup</code> (open) → <code>http://4.3.2.1/</code> · Or hold <strong>BOOT</strong> 2s at reset.</p>
+    </div>
+    <div class="card">
+      <h2>Live preview delay</h2>
+      <p class="sub" style="margin-bottom:10px;">Compensates for physical LED lag so the dashboard plane matches the hardware. Higher = preview waits longer.</p>
+      <div class="field">
+        <label for="lagSlider">Delay <strong id="lagVal">0</strong> ms</label>
+        <input id="lagSlider" type="range" min="0" max="1000" step="10" value="0">
+      </div>
+      <div class="row">
+        <button type="button" id="btnLagReset" class="secondary">Reset 0 ms</button>
+      </div>
+      <p class="hint">Saved to flash with your other lighting prefs. Range 0-1000 ms. Default is 0 (no delay).</p>
+    </div>
+    <div class="card">
+      <h2>Firmware updates</h2>
+      <div class="meta">
+        Running: <strong id="fwLocal">…</strong><br>
+        Latest release: <strong id="fwRemote">…</strong><br>
+        Repo: <strong id="fwRepo">…</strong>
+      </div>
+      <div class="toggle">
+        <span><strong>Local only</strong> - never contact GitHub (air-gapped)</span>
+        <button type="button" id="btnLocal" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
+      </div>
+      <div class="toggle">
+        <span>Auto-check every 6 hours</span>
+        <button type="button" id="btnAutoCheck" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
+      </div>
+      <div class="toggle">
+        <span>Auto-install when a newer release is found (shows progress; no manual Install click)</span>
+        <button type="button" id="btnAutoUpdate" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
+      </div>
+      <div id="ghMsg">Loading…</div>
+      <div id="ghNotes"><div class="fw-notes-label">What&apos;s new</div><div class="fw-notes-body" id="ghNotesBody"></div></div>
+      <div id="ghProgWrap">
+        <div id="ghProgLabel"><span class="spin" id="ghProgSpin"></span><span id="ghProgText">Preparing…</span></div>
+        <div class="bar"><div class="fill" id="ghFill"></div></div>
+      </div>
+      <div class="row">
+        <button type="button" id="btnCheck" class="secondary"><span id="chkSpin" class="spin" style="display:none;width:12px;height:12px;border-width:2px;"></span><span id="chkLbl">Check for updates</span></button>
+        <button type="button" id="btnApply">Update to latest</button>
+      </div>
+      <p class="hint">Default is <strong>Local only</strong> - no outbound update traffic. Turn Local only off to allow GitHub checks. Manual .bin upload below always works offline.</p>
+    </div>
+    <div class="card">
+      <h2>Manual .bin upload</h2>
+      <p class="sub">From Arduino IDE: <em>Sketch → Export Compiled Binary</em>.</p>
+      <form id="frm" method="POST" action="/update" enctype="multipart/form-data">
+        <label class="file" for="fw">Choose firmware .bin<span id="fileName">No file selected</span></label>
+        <input id="fw" type="file" name="firmware" accept=".bin,application/octet-stream" required>
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <div id="status">Ready</div>
+        <button id="btn" type="submit" disabled>Upload &amp; Flash</button>
+      </form>
+      <p class="hint">Use the <strong>AircraftLights-ESP32S3.bin</strong> release file (must stay under 1280 KB). Keep power &amp; Wi‑Fi on during flash.</p>
+    </div>
+  </div>
+<script>
+const fw = document.getElementById('fw');
+const btn = document.getElementById('btn');
+const fill = document.getElementById('fill');
+const statusEl = document.getElementById('status');
+const fileName = document.getElementById('fileName');
+const ghMsg = document.getElementById('ghMsg');
+const btnLocal = document.getElementById('btnLocal');
+const btnAutoCheck = document.getElementById('btnAutoCheck');
+const btnAutoUpdate = document.getElementById('btnAutoUpdate');
+const btnCheck = document.getElementById('btnCheck');
+const btnApply = document.getElementById('btnApply');
+const chkSpin = document.getElementById('chkSpin');
+const chkLbl = document.getElementById('chkLbl');
+const ghNotes = document.getElementById('ghNotes');
+const ghProgWrap = document.getElementById('ghProgWrap');
+const ghProgText = document.getElementById('ghProgText');
+const ghFill = document.getElementById('ghFill');
+let localOn = 1;
+let autoCheckOn = 0;
+let autoUpdateOn = 0;
+let pollTimer = null;
+
+function paintPrefBtn(el, on, onLabel, offLabel){
+  el.textContent = on ? onLabel : offLabel;
+  el.className = on ? '' : 'secondary';
+}
+
+function setGhPrefs(patch){
+  const q = [];
+  if (patch.local !== undefined) q.push('local=' + (patch.local ? 1 : 0));
+  if (patch.check !== undefined) q.push('check=' + (patch.check ? 1 : 0));
+  if (patch.update !== undefined) q.push('update=' + (patch.update ? 1 : 0));
+  return fetch('/ghota/prefs?' + q.join('&'), {cache:'no-store'}).then(r=>r.json()).then(paintGh);
+}
+
+function friendlyNotes(raw, version){
+  const lines = (raw || '').replace(/\\n/g, '\n').split('\n').map(l=>l.trim()).filter(l=>{
+    if (!l) return false;
+    if (/^#+\s*/.test(l) && /what'?s new/i.test(l)) return false;
+    if (/automatic ota build/i.test(l)) return false;
+    if (/commit\s*`?[0-9a-f]{7,}/i.test(l)) return false;
+    if (/[0-9a-f]{40}/i.test(l)) return false;
+    if (/AircraftLights-ESP32S3\.bin/i.test(l)) return false;
+    if (/\/releases\/latest/i.test(l)) return false;
+    if (/ESP32 boards with GitHub/i.test(l)) return false;
+    if (/Baseline USB builds/i.test(l)) return false;
+    if (/Install from the device/i.test(l)) return false;
+    if (/Install from the dashboard/i.test(l)) return false;
+    if (/OTA package/i.test(l)) return false;
+    return true;
+  }).map(l=>l.replace(/^[-*•]\s+/, '• '));
+  if (!lines.length) {
+    return 'Version ' + (version || 'new') + ' is ready to install.\nBug fixes and improvements.';
+  }
+  return lines.join('\n');
+}
+
+function showNotes(text, version){
+  const body = document.getElementById('ghNotesBody');
+  const t = friendlyNotes(text, version);
+  ghNotes.style.display = 'block';
+  if (body) body.textContent = t; else ghNotes.textContent = t;
+}
+
+function paintGh(d){
+  document.getElementById('fwLocal').textContent = d.fw || '-';
+  document.getElementById('fwRemote').textContent = d.local ? '-' : (d.remote || '-');
+  document.getElementById('fwRepo').textContent = d.ok ? (d.owner + '/' + d.repo) : 'Set GH_OWNER in sketch';
+  localOn = d.local ? 1 : 0;
+  autoCheckOn = d.autocheck ? 1 : 0;
+  autoUpdateOn = d.autoupdate ? 1 : 0;
+  paintPrefBtn(btnLocal, localOn, 'Local only: ON', 'Local only: OFF');
+  paintPrefBtn(btnAutoCheck, autoCheckOn, 'Auto-check: ON', 'Auto-check: OFF');
+  paintPrefBtn(btnAutoUpdate, autoUpdateOn, 'Auto-update: ON', 'Auto-update: OFF');
+  btnAutoCheck.disabled = !!localOn || !!d.busy;
+  btnAutoUpdate.disabled = !!localOn || !autoCheckOn || !!d.busy;
+  const localMsg = !!(d.msg||'').match(/local only/i);
+  const fail = !localMsg && (!d.ok || (d.msg||'').toLowerCase().indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0);
+  ghMsg.className = localMsg ? '' : (fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || (d.msg||'').indexOf('Auto-install')>=0 || d.busy ? 'ok' : ''));
+  ghMsg.textContent = d.busy ? ('Updating to version ' + (d.remote||'') + '…') : (d.msg || '');
+  if (!d.local && (d.newer || d.busy)) showNotes(d.notes, d.remote); else { ghNotes.style.display = 'none'; }
+  if (d.busy) {
+    ghProgWrap.style.display = 'block';
+    const pct = (d.pct >= 0) ? d.pct : 0;
+    ghFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    const phase = d.phase || 'Updating';
+    let line = phase + ' - ' + pct + '%';
+    if (d.bps > 0 && /download/i.test(phase)) {
+      const bps = Number(d.bps);
+      const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
+                : bps >= 1024 ? Math.round(bps/1024) + ' KB/s'
+                : bps + ' B/s';
+      line += ' · ' + spd;
+    }
+    ghProgText.textContent = line;
+    if (!pollTimer) startPoll();
+  } else if (!d.busy) {
+    ghProgWrap.style.display = 'none';
+  }
+  btnCheck.disabled = !!d.local || !d.ok || !!d.busy;
+  // Manual Update stays gray while busy, or while Auto-update will install for you
+  const autoPending = !!autoUpdateOn && !!d.newer && !d.busy;
+  btnApply.disabled = !!d.local || !d.ok || !!d.busy || !d.newer || !!autoUpdateOn;
+  if (d.busy) btnApply.textContent = 'Installing…';
+  else if (autoPending) btnApply.textContent = 'Auto-installing ' + (d.remote || '') + '…';
+  else btnApply.textContent = d.newer ? ('Update to version ' + d.remote) : 'Update to latest';
+}
+
+function setChecking(on){
+  btnCheck.disabled = on;
+  if (!on && btnApply) { /* paintGh sets apply */ }
+  if (on) btnApply.disabled = true;
+  if (chkSpin) chkSpin.style.display = on ? 'inline-block' : 'none';
+  if (chkLbl) chkLbl.textContent = on ? 'Checking…' : 'Check for updates';
+}
+
+function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+function startPoll(){
+  stopPoll();
+  pollTimer = setInterval(()=>{
+    fetch('/ghota/progress', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      paintGh(d);
+      if (!d.busy) {
+        stopPoll();
+        setChecking(false);
+        if ((d.msg||'').indexOf('rebooting')>=0) {
+          ghMsg.className = 'ok';
+          ghMsg.textContent = 'Rebooting into new firmware…';
+          setTimeout(()=>location.href='/', 6000);
+        }
+      }
+    }).catch(()=>{});
+  }, 400);
+}
+
+function refreshGh(){
+  return fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    paintGh(d);
+    if (d.busy) startPoll();
+  }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not load GitHub OTA status';
+  });
+}
+
+// Catch background auto-installs started by the board (boot / 6h timer)
+setInterval(()=>{
+  if (pollTimer || localOn) return;
+  fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    if (d.busy || d.autoupdate || d.autocheck) paintGh(d);
+    if (d.busy) startPoll();
+  }).catch(()=>{});
+}, 2500);
+
+btnLocal.onclick = ()=>{
+  // Turning Local only ON forces auto options off on the device
+  setGhPrefs({ local: localOn ? 0 : 1 }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
+  });
+};
+btnAutoCheck.onclick = ()=>{
+  if (localOn) return;
+  setGhPrefs({ check: autoCheckOn ? 0 : 1 }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
+  });
+};
+btnAutoUpdate.onclick = ()=>{
+  if (localOn || !autoCheckOn) return;
+  const turningOn = !autoUpdateOn;
+  if (turningOn) {
+    ghMsg.className=''; ghMsg.textContent='Auto-update ON - checking and installing if newer…';
+    ghProgWrap.style.display = 'block';
+    ghFill.style.width = '0%';
+    ghProgText.textContent = 'Starting - 0%';
+  }
+  setGhPrefs({ update: turningOn ? 1 : 0 }).then(d=>{
+    if (d && d.busy) startPoll();
+  }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
+  });
+};
+btnCheck.onclick = ()=>{
+  if (localOn) {
+    ghMsg.className=''; ghMsg.textContent='Local only - turn Local only OFF to check GitHub';
+    return;
+  }
+  setChecking(true);
+  const willApply = !!autoUpdateOn;
+  ghMsg.className=''; ghMsg.textContent = willApply ? 'Checking and auto-installing if newer…' : 'Refreshing from GitHub…';
+  if (willApply) {
+    ghProgWrap.style.display = 'block';
+    ghFill.style.width = '0%';
+    ghProgText.textContent = 'Starting - 0%';
+  }
+  fetch('/ghota/check?apply=' + (willApply ? 1 : 0), {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    paintGh(d);
+    if (d.busy) startPoll();
+    else setChecking(false);
+  }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Check failed';
+    setChecking(false);
+  });
+};
+btnApply.onclick = ()=>{
+  if (localOn) {
+    ghMsg.className=''; ghMsg.textContent='Local only - turn Local only OFF to install from GitHub';
+    return;
+  }
+  setChecking(true);
+  ghProgWrap.style.display = 'block';
+  ghFill.style.width = '0%';
+  ghProgText.textContent = 'Starting - 0%';
+  ghMsg.className=''; ghMsg.textContent='Starting update… LEDs turn off during flash.';
+  fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    paintGh(d);
+    if (d.busy) startPoll();
+    else setChecking(false);
+  }).catch(()=>{
+    ghMsg.className='ok';
+    ghMsg.textContent='Device likely rebooting into new firmware…';
+    setTimeout(()=>location.href='/', 8000);
+  });
+};
+
+fw.addEventListener('change', ()=>{
+  const f = fw.files[0];
+  fileName.textContent = f ? f.name + ' (' + Math.round(f.size/1024) + ' KB)' : 'No file selected';
+  btn.disabled = !f;
+  statusEl.className = '';
+  statusEl.textContent = f ? 'Ready to upload' : 'Ready';
+  fill.style.width = '0%';
+});
+
+document.getElementById('frm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const f = fw.files[0];
+  if (!f) return;
+  btn.disabled = true;
+  fw.disabled = true;
+  statusEl.className = '';
+  statusEl.textContent = 'Uploading… LEDs will shut off.';
+  const fd = new FormData();
+  fd.append('firmware', f, f.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/update');
+  xhr.upload.onprogress = (ev)=>{
+    if (!ev.lengthComputable) return;
+    const pct = Math.round((ev.loaded / ev.total) * 100);
+    fill.style.width = pct + '%';
+    statusEl.textContent = 'Uploading… ' + pct + '%';
+  };
+  xhr.onload = ()=>{
+    if (xhr.status === 200 && xhr.responseText.indexOf('OK') >= 0) {
+      fill.style.width = '100%';
+      statusEl.className = 'ok';
+      statusEl.textContent = 'Update successful - rebooting…';
+    } else {
+      statusEl.className = 'err';
+      statusEl.textContent = 'Update failed: ' + (xhr.responseText || ('HTTP ' + xhr.status));
+      btn.disabled = false;
+      fw.disabled = false;
+    }
+  };
+  xhr.onerror = ()=>{
+    statusEl.className = 'err';
+    statusEl.textContent = 'Network error during upload.';
+    btn.disabled = false;
+    fw.disabled = false;
+  };
+  xhr.send(fd);
+});
+
+function loadWifi(){
+  fetch('/wifi/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    document.getElementById('wifiSsid').value = d.ssid || '';
+    document.getElementById('wifiPass').value = '';
+    const connSsid = document.getElementById('wifiConnSsid');
+    const connIp = document.getElementById('wifiConnIp');
+    if (d.connected && d.ip) {
+      connSsid.textContent = d.ssid || 'Wi‑Fi';
+      const href = 'http://' + d.ip + '/';
+      connIp.innerHTML = '<a href="' + href + '" style="color:#58a6ff;text-decoration:none;font-weight:600;">' + d.ip + '</a>'
+        + (typeof d.rssi === 'number' && d.rssi ? ' <span style="color:var(--muted);font-weight:400;">(' + d.rssi + ' dBm)</span>' : '');
+      document.getElementById('wifiMsg').className = 'ok';
+      document.getElementById('wifiMsg').textContent = 'Online on ' + (d.ssid || 'Wi‑Fi') + ' · use this IP from Ethernet PCs';
+    } else if (d.setup) {
+      connSsid.textContent = 'Setup hotspot';
+      connIp.textContent = '4.3.2.1';
+      document.getElementById('wifiMsg').className = '';
+      document.getElementById('wifiMsg').textContent = d.nvs ? 'Saved in NVS, not joined yet' : 'Not configured';
+    } else {
+      connSsid.textContent = d.ssid || 'Not connected';
+      connIp.textContent = '-';
+      document.getElementById('wifiMsg').className = '';
+      document.getElementById('wifiMsg').textContent = d.nvs ? 'Saved in NVS (survives OTA)' : 'Not configured';
+    }
+  }).catch(()=>{
+    document.getElementById('wifiMsg').className = 'err';
+    document.getElementById('wifiMsg').textContent = 'Could not load Wi‑Fi status';
+  });
+}
+document.getElementById('btnWifi').onclick = ()=>{
+  const ssid = document.getElementById('wifiSsid').value.trim();
+  const pass = document.getElementById('wifiPass').value;
+  const msg = document.getElementById('wifiMsg');
+  if (!ssid) { msg.className='err'; msg.textContent='SSID required'; return; }
+  msg.className=''; msg.textContent='Saving to NVS…';
+  const body = 'ssid=' + encodeURIComponent(ssid) + '&pass=' + encodeURIComponent(pass);
+  fetch('/wifi', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body, cache:'no-store' })
+    .then(r=>r.json()).then(d=>{
+      if (d.ok) {
+        msg.className='ok';
+        msg.textContent = 'Saved. Rebooting to join ' + (d.ssid||ssid) + '…';
+        setTimeout(()=>location.href='/', 8000);
+      } else {
+        msg.className='err';
+        msg.textContent = d.msg || 'Save failed';
+      }
+    }).catch(()=>{ msg.className='err'; msg.textContent='Network error while saving'; });
+};
+document.getElementById('btnWifiForget').onclick = ()=>{
+  if (!confirm('Forget Wi‑Fi and reboot into setup portal?')) return;
+  fetch('/wifi/forget', {method:'POST', cache:'no-store'}).then(()=>{
+    document.getElementById('wifiMsg').className='ok';
+    document.getElementById('wifiMsg').textContent='Cleared. Rebooting to setup hotspot…';
+  }).catch(()=>{});
+};
+
+const lagSlider = document.getElementById('lagSlider');
+const lagVal = document.getElementById('lagVal');
+function paintLag(ms){
+  const v = Math.max(0, Math.min(1000, ms|0));
+  lagSlider.value = String(v);
+  lagVal.textContent = String(v);
+}
+function saveLag(ms){
+  paintLag(ms);
+  fetch('/set?lag=' + encodeURIComponent(ms), {cache:'no-store'}).catch(()=>{});
+}
+lagSlider.addEventListener('input', ()=>{ lagVal.textContent = lagSlider.value; });
+lagSlider.addEventListener('change', ()=>{ saveLag(parseInt(lagSlider.value, 10) || 0); });
+document.getElementById('btnLagReset').onclick = ()=>{ saveLag(0); };
+
+fetch('/config', {cache:'no-store'}).then(r=>r.json()).then(c=>{
+  if (typeof c.lag === 'number') paintLag(c.lag);
+}).catch(()=>{});
+
+refreshGh();
+loadWifi();
+</script>
+</body>
+</html>

@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>MSFS 2024 Exterior Lights</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; scrollbar-width:thin; scrollbar-color:#484f58 #0d1117; }
+  *::-webkit-scrollbar { width:8px; height:8px; }
+  *::-webkit-scrollbar-track { background:#0d1117; border-radius:8px; }
+  *::-webkit-scrollbar-thumb { background:#484f58; border-radius:8px; border:2px solid #0d1117; }
+  *::-webkit-scrollbar-thumb:hover { background:#6e7681; }
+  *::-webkit-scrollbar-button { display:none !important; width:0 !important; height:0 !important; }
+  *::-webkit-scrollbar-corner { background:transparent; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--text); overflow:hidden; }
+  body { display:flex; align-items:center; justify-content:center; padding:10px 16px; }
+  .shell { width:100%; max-width:1180px; height:100%; max-height:800px; display:flex; flex-direction:column; gap:9px; overflow:hidden; min-height:0; }
+  .topbar { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-shrink:0; max-height:42%; min-height:0; }
+  .topbar-left { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
+  h1 { font-size:1.12rem; margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .sub { font-size:0.73rem; color:var(--muted); }
+  .sys-panel { width:300px; max-width:100%; max-height:100%; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 12px; flex-shrink:0; display:flex; flex-direction:column; gap:8px; overflow-y:auto; }
+  .sys-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .sys-ver { font-size:0.72rem; color:var(--muted); }
+  .sys-ver strong { color:var(--text); font-weight:600; }
+  .sys-head a { color:#58a6ff; font-size:0.72rem; text-decoration:none; font-weight:600; white-space:nowrap; }
+  .sys-head a:hover { text-decoration:underline; }
+  .sys-panel #btnFwCheck, .sys-panel #btnFwApply { width:100%; padding:7px 10px; font-size:0.72rem; }
+  .sys-panel #btnFwApply { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .sys-upd { display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid var(--border); }
+  .sys-upd.show { display:flex; }
+  #fwUpdTitle { font-size:0.78rem; color:var(--text); font-weight:600; margin:0; }
+  #fwUpdMsg { display:block; font-size:0.68rem; color:var(--muted); min-height:0; }
+  .badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; background:#1f2937; color:var(--green); border:1px solid var(--border); transition:0.2s; }
+  .link-badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; border:1px solid var(--border); font-weight:600; transition:0.2s; }
+  .link-badge.online { background:#12261a; color:var(--green); border-color:#238636; }
+  .link-badge.offline { background:#2a1214; color:#f85149; border-color:#8b2e2e; }
+  .link-badge.checking { background:#1f2937; color:var(--muted); }
+  .grid { flex:1; min-height:0; display:grid; grid-template-columns:1.08fr 1fr; gap:11px; overflow:hidden; }
+  .col { display:flex; flex-direction:column; gap:11px; min-height:0; overflow:hidden; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 14px; display:flex; flex-direction:column; justify-content:flex-start; gap:4px; min-height:0; overflow:auto; flex:0 1 auto; }
+  .card.grow { flex:1 1 0; }
+  h2 { font-size:0.78rem; margin:0 0 6px; color:#c9d1d9; letter-spacing:0.04em; text-transform:uppercase; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; gap:8px; }
+  .stage { position:relative; flex:1; min-height:120px; background:radial-gradient(circle at 50% 48%, #1a2333 0%, #0b0f15 88%); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .plane-svg { width:100%; height:100%; max-width:440px; max-height:360px; filter:drop-shadow(0 12px 18px rgba(0,0,0,0.65)); }
+  .acft-badge {
+    position:absolute; left:50%; bottom:10px; transform:translateX(-50%);
+    max-width:calc(100% - 24px); z-index:2; pointer-events:none;
+    padding:5px 12px; border-radius:8px; text-align:center;
+    background:rgba(227,179,65,0.12); border:1px solid #e3b341;
+    color:#e3b341; font-size:0.72rem; font-weight:700; letter-spacing:0.02em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    box-shadow:0 0 0 1px rgba(227,179,65,0.08), 0 6px 16px rgba(0,0,0,0.35);
+  }
+  .acft-badge .acft-badge-kicker { display:block; font-size:0.58rem; font-weight:600; opacity:0.85; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:1px; }
+  .acft-badge.dim { opacity:0.55; border-color:#8a7340; color:#c9b06a; background:rgba(227,179,65,0.06); }
+  .btn-group { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .btn-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px; margin-top:7px; }
+  .btn-phase { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:7px; }
+  .btn-acft { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:6px; }
+  .acft-select-wrap { margin-bottom:8px; }
+  .acft-select-wrap label { display:block; font-size:0.72rem; color:var(--muted); margin-bottom:4px; }
+  #acftSelect { width:100%; background:#0d1117; color:var(--text); border:1px solid var(--border); border-radius:7px; padding:8px 10px; font-size:0.8rem; font-weight:600; }
+  #acftSelect:disabled { opacity:0.45; cursor:not-allowed; }
+  #acftSelect:focus { outline:none; border-color:#58a6ff; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 6px; border-radius:7px; cursor:pointer; font-weight:600; font-size:0.74rem; transition:0.15s; touch-action:manipulation; }
+  button:hover:not(:disabled) { border-color:#58a6ff; }
+  button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.off-btn { background:#3d1214; border-color:#8b2e2e; color:#f85149; margin-top:7px; width:100%; }
+  button.off-btn:hover:not(:disabled) { border-color:#f85149; background:#4d1719; }
+  button:disabled { opacity:0.38; cursor:not-allowed; }
+  .row { display:flex; align-items:center; justify-content:space-between; margin-bottom:5px; gap:8px; }
+  .row:last-child { margin-bottom:0; }
+  .row-ctrl { display:flex; align-items:center; gap:8px; flex-shrink:0; min-width:0; }
+  label { font-size:0.77rem; font-weight:500; }
+  .hint { font-size:0.65rem; color:var(--muted); display:block; }
+  input[type=range] { width:150px; accent-color:var(--accent); cursor:pointer; height:12px; }
+  input[type=range]:disabled { opacity:0.38; cursor:not-allowed; }
+  .val { width:46px; text-align:right; font-variant-numeric:tabular-nums; font-size:0.74rem; color:var(--muted); flex-shrink:0; }
+  .fw-bar { height:7px; background:#0d1117; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:8px 0 6px; }
+  .fw-fill { height:100%; width:0%; background:var(--accent); transition:width 0.2s ease; }
+  .fw-notes { margin:0 0 2px; padding:8px 10px; background:#0d1117; border:1px solid var(--border); border-radius:7px; }
+  .fw-notes-label { font-size:0.62rem; letter-spacing:0.06em; text-transform:uppercase; color:#58a6ff; margin-bottom:4px; font-weight:600; }
+  .fw-notes-body { color:#c9d1d9; font-size:0.7rem; white-space:pre-wrap; line-height:1.4; max-height:72px; overflow:auto; overflow-x:hidden; }
+  .fw-spin { display:inline-block; width:11px; height:11px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:fwspin .7s linear infinite; vertical-align:-2px; margin-right:6px; }
+  #fwProgRow { font-size:0.68rem; color:var(--muted); }
+  @keyframes fwspin { to { transform:rotate(360deg); } }
+
+  /* Tablet / phone: scrollable single column, no clipped overlays */
+  @media (max-width: 860px) {
+    html, body { height:auto; min-height:100%; overflow-x:hidden; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+    body { align-items:flex-start; justify-content:flex-start; padding:12px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
+    .shell { max-height:none; height:auto; overflow:visible; gap:12px; }
+    .topbar { flex-direction:column; max-height:none; gap:10px; }
+    .topbar-left .sub { display:none; }
+    h1 { font-size:1.02rem; gap:6px; line-height:1.35; }
+    .badge, .link-badge { font-size:0.65rem; padding:3px 8px; }
+    .sys-panel { width:100%; max-height:none; overflow:visible; }
+    .sys-panel #btnFwCheck, .sys-panel #btnFwApply { min-height:42px; font-size:0.8rem; }
+    .grid { grid-template-columns:1fr; overflow:visible; gap:12px; }
+    .col { overflow:visible; gap:12px; }
+    .card { overflow:visible; flex:none !important; padding:14px; gap:8px; }
+    .card.grow { flex:none !important; }
+    h2 { flex-wrap:wrap; align-items:flex-start; margin-bottom:2px; }
+    h2 .hint { width:100%; margin-top:2px; }
+    .stage { flex:none; width:100%; min-height:0; height:auto; aspect-ratio:1.35 / 1; max-height:320px; }
+    .plane-svg { max-width:100%; max-height:100%; height:100%; width:100%; }
+    .btn-group, .btn-3, .btn-phase, .btn-acft { gap:8px; }
+    .btn-phase { grid-template-columns:repeat(2, 1fr); }
+    .btn-phase button:last-child { grid-column:1 / -1; }
+    .btn-acft { grid-template-columns:repeat(2, 1fr); }
+    button { min-height:44px; padding:10px 8px; font-size:0.8rem; }
+    button.off-btn { min-height:48px; margin-top:4px; }
+    .row { flex-direction:column; align-items:stretch; gap:6px; margin-bottom:14px; }
+    .row-ctrl, .row > div:last-child { display:flex !important; align-items:center; width:100%; gap:10px; }
+    input[type=range] { width:100%; flex:1; min-width:0; height:28px; }
+    .val { width:52px; font-size:0.8rem; }
+    label { font-size:0.82rem; }
+    .hint { font-size:0.7rem; line-height:1.35; }
+  }
+
+  @media (max-width: 420px) {
+    body { padding:10px 8px 24px; }
+    .btn-group { grid-template-columns:1fr; }
+    .btn-3 { grid-template-columns:1fr; }
+    h1 { font-size:0.95rem; }
+    .stage { aspect-ratio:1.2 / 1; max-height:280px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="topbar-left">
+      <h1>MSFS 2024 Exterior Lights <span class="link-badge checking" id="linkBadge">…</span> <span class="badge" id="statusBadge">SAVED IN FLASH</span></h1>
+      <span class="sub">ESP32-S3 5-Channel Hardware &amp; Live Browser Simulator (UDP :4210)</span>
+    </div>
+    <div class="sys-panel">
+      <div class="sys-head">
+        <div class="sys-ver">Version <strong id="fwVer">…</strong></div>
+        <a href="/update">Settings</a>
+      </div>
+      <div id="fwUpdMsg"></div>
+      <button type="button" id="btnFwCheck">Check for updates</button>
+      <div class="sys-upd" id="fwUpdPanel">
+        <div id="fwUpdTitle"></div>
+        <div class="fw-notes" id="fwNotes" style="display:none;"><div class="fw-notes-label">What&apos;s new</div><div class="fw-notes-body" id="fwNotesBody"></div></div>
+        <div class="fw-bar" id="fwBarWrap" style="display:none;"><div class="fw-fill" id="fwBar"></div></div>
+        <div id="fwProgRow" style="display:none;"><span class="fw-spin" id="fwSpin"></span><span id="fwProgText"></span></div>
+        <button type="button" id="btnFwApply">Update</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT COLUMN: 4-ENGINE AIRLINER + SWITCHES / PHASES -->
+    <div class="col">
+      <div class="card grow">
+        <h2>Live LED Output Monitor <span class="hint" id="modeBadge">Synced L+R Strobes (1x)</span></h2>
+        <div class="stage">
+          <svg class="plane-svg" viewBox="-45 0 450 300" fill="none">
+            <defs>
+              <linearGradient id="fuseGrad" x1="167" y1="0" x2="193" y2="0" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#222a36"/>
+                <stop offset="50%" stop-color="#364152"/>
+                <stop offset="100%" stop-color="#222a36"/>
+              </linearGradient>
+              <linearGradient id="wingL" x1="180" y1="120" x2="36" y2="185" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2c3545"/>
+                <stop offset="100%" stop-color="#1b222c"/>
+              </linearGradient>
+              <linearGradient id="wingR" x1="180" y1="120" x2="324" y2="185" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2c3545"/>
+                <stop offset="100%" stop-color="#1b222c"/>
+              </linearGradient>
+              <radialGradient id="glowRed"><stop offset="0%" stop-color="#ff3b30" stop-opacity="0.95"/><stop offset="45%" stop-color="#ff3b30" stop-opacity="0.35"/><stop offset="100%" stop-color="#ff3b30" stop-opacity="0"/></radialGradient>
+              <radialGradient id="glowGreen"><stop offset="0%" stop-color="#30d158" stop-opacity="0.95"/><stop offset="45%" stop-color="#30d158" stop-opacity="0.35"/><stop offset="100%" stop-color="#30d158" stop-opacity="0"/></radialGradient>
+              <radialGradient id="glowWhite"><stop offset="0%" stop-color="#ffffff" stop-opacity="1"/><stop offset="45%" stop-color="#dbeafe" stop-opacity="0.45"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+            </defs>
+
+            <!-- Radar Range Rings -->
+            <circle cx="180" cy="150" r="82" stroke="#30363d" stroke-width="0.7" stroke-dasharray="3 3" opacity="0.5"/>
+            <circle cx="180" cy="150" r="136" stroke="#30363d" stroke-width="0.7" stroke-dasharray="3 3" opacity="0.35"/>
+
+            <!-- 4 UNDER-WING TURBOFAN ENGINES -->
+            <g>
+              <rect x="76" y="137" width="13" height="24" rx="4.5" fill="#181e28" stroke="#5c697d" stroke-width="1"/>
+              <line x1="78" y1="137" x2="87" y2="137" stroke="#a3b1c6" stroke-width="1.8"/>
+              <path d="M80 161 L85 161 L84 165 L81 165 Z" fill="#2c3545" stroke="#5c697d" stroke-width="0.8"/>
+            </g>
+            <g>
+              <rect x="121" y="114" width="15" height="28" rx="5" fill="#181e28" stroke="#5c697d" stroke-width="1.1"/>
+              <line x1="123" y1="114" x2="134" y2="114" stroke="#a3b1c6" stroke-width="2"/>
+              <path d="M126 142 L131 142 L130 147 L127 147 Z" fill="#2c3545" stroke="#5c697d" stroke-width="0.8"/>
+            </g>
+            <g>
+              <rect x="224" y="114" width="15" height="28" rx="5" fill="#181e28" stroke="#5c697d" stroke-width="1.1"/>
+              <line x1="226" y1="114" x2="237" y2="114" stroke="#a3b1c6" stroke-width="2"/>
+              <path d="M229 142 L234 142 L233 147 L230 147 Z" fill="#2c3545" stroke="#5c697d" stroke-width="0.8"/>
+            </g>
+            <g>
+              <rect x="271" y="137" width="13" height="24" rx="4.5" fill="#181e28" stroke="#5c697d" stroke-width="1"/>
+              <line x1="273" y1="137" x2="282" y2="137" stroke="#a3b1c6" stroke-width="1.8"/>
+              <path d="M275 161 L280 161 L279 165 L276 165 Z" fill="#2c3545" stroke="#5c697d" stroke-width="0.8"/>
+            </g>
+
+            <!-- Left & Right Swept Main Wings -->
+            <path d="M167 108 L40 174 L38 184 L167 156 Z" fill="url(#wingL)" stroke="#58657a" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M193 108 L320 174 L322 184 L193 156 Z" fill="url(#wingR)" stroke="#58657a" stroke-width="1.2" stroke-linejoin="round"/>
+
+            <!-- Wing Panel Lines & Flap Tracks -->
+            <path d="M166 138 L46 178" stroke="#485366" stroke-width="0.8"/>
+            <path d="M194 138 L314 178" stroke="#485366" stroke-width="0.8"/>
+            <line x1="128" y1="150" x2="128" y2="167" stroke="#485366" stroke-width="1.1"/>
+            <line x1="83" y1="162" x2="83" y2="176" stroke="#485366" stroke-width="1.1"/>
+            <line x1="232" y1="150" x2="232" y2="167" stroke="#485366" stroke-width="1.1"/>
+            <line x1="277" y1="162" x2="277" y2="176" stroke="#485366" stroke-width="1.1"/>
+
+            <!-- Winglets -->
+            <path d="M40 174 L30 165 L32 183 L38 184 Z" fill="#3a4659" stroke="#6e7c91" stroke-width="1"/>
+            <path d="M320 174 L330 165 L328 183 L322 184 Z" fill="#3a4659" stroke="#6e7c91" stroke-width="1"/>
+
+            <!-- Horizontal Stabilizers -->
+            <path d="M172 232 L124 264 L124 271 L174 256 Z" fill="#252d3a" stroke="#58657a" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M188 232 L236 264 L236 271 L186 256 Z" fill="#252d3a" stroke="#58657a" stroke-width="1.1" stroke-linejoin="round"/>
+
+            <!-- Fuselage Body -->
+            <path d="M180 22 C191 22 195 44 195 64 L195 226 C195 248 186 272 180 278 C174 272 165 248 165 226 L165 64 C165 44 169 22 180 22 Z" fill="url(#fuseGrad)" stroke="#768499" stroke-width="1.3"/>
+
+            <!-- Cockpit Windshield Panes -->
+            <path d="M171 42 L176 37 L180 37 L180 43 L172 46 Z" fill="#0d1117" stroke="#8b949e" stroke-width="0.8"/>
+            <path d="M189 42 L184 37 L180 37 L180 43 L188 46 Z" fill="#0d1117" stroke="#8b949e" stroke-width="0.8"/>
+
+            <!-- Wing-Root Fairing & Vertical Stabilizer Fin -->
+            <rect x="167" y="104" width="26" height="58" rx="8" fill="#232b38" stroke="#4f5b6e" stroke-width="0.9"/>
+            <path d="M180 218 L182 276 L178 276 Z" fill="#465366" stroke="#8b949e" stroke-width="1"/>
+
+            <!-- 1. LEFT WINGTIP RED NAV -->
+            <circle id="hNavL" cx="38" cy="173" r="24" fill="url(#glowRed)" opacity="0"/>
+            <circle id="bNavL_dot" cx="38" cy="173" r="4.5" fill="#21262d" stroke="#58657a" stroke-width="1"/>
+            <g transform="translate(-38, 152)">
+              <rect x="0" y="0" width="64" height="15" rx="4" fill="#0d1117" fill-opacity="0.85" stroke="#30363d" stroke-width="0.8"/>
+              <text id="txtNavL" x="32" y="10.5" fill="#c9d1d9" font-size="8.5" font-weight="600" text-anchor="middle">L NAV 0%</text>
+            </g>
+
+            <!-- 2. LEFT WINGTIP WHITE STROBE -->
+            <circle id="hStrL" cx="36" cy="185" r="28" fill="url(#glowWhite)" opacity="0"/>
+            <circle id="bStrL_dot" cx="36" cy="185" r="4.5" fill="#21262d" stroke="#58657a" stroke-width="1"/>
+            <g transform="translate(-40, 192)">
+              <rect x="0" y="0" width="68" height="15" rx="4" fill="#0d1117" fill-opacity="0.85" stroke="#30363d" stroke-width="0.8"/>
+              <text id="txtStrL" x="34" y="10.5" fill="#c9d1d9" font-size="8.2" font-weight="600" text-anchor="middle">L STR 0%</text>
+            </g>
+
+            <!-- 3. RIGHT WINGTIP GREEN NAV -->
+            <circle id="hNavR" cx="322" cy="173" r="24" fill="url(#glowGreen)" opacity="0"/>
+            <circle id="bNavR_dot" cx="322" cy="173" r="4.5" fill="#21262d" stroke="#58657a" stroke-width="1"/>
+            <g transform="translate(334, 152)">
+              <rect x="0" y="0" width="64" height="15" rx="4" fill="#0d1117" fill-opacity="0.85" stroke="#30363d" stroke-width="0.8"/>
+              <text id="txtNavR" x="32" y="10.5" fill="#c9d1d9" font-size="8.5" font-weight="600" text-anchor="middle">R NAV 0%</text>
+            </g>
+
+            <!-- 4. RIGHT WINGTIP WHITE STROBE -->
+            <circle id="hStrR" cx="324" cy="185" r="28" fill="url(#glowWhite)" opacity="0"/>
+            <circle id="bStrR_dot" cx="324" cy="185" r="4.5" fill="#21262d" stroke="#58657a" stroke-width="1"/>
+            <g transform="translate(332, 192)">
+              <rect x="0" y="0" width="68" height="15" rx="4" fill="#0d1117" fill-opacity="0.85" stroke="#30363d" stroke-width="0.8"/>
+              <text id="txtStrR" x="34" y="10.5" fill="#c9d1d9" font-size="8.2" font-weight="600" text-anchor="middle">R STR 0%</text>
+            </g>
+
+            <!-- 5. UPPER FUSELAGE RED BEACON -->
+            <circle id="hBcn" cx="180" cy="102" r="26" fill="url(#glowRed)" opacity="0"/>
+            <circle id="bBcn_dot" cx="180" cy="102" r="4.5" fill="#21262d" stroke="#58657a" stroke-width="1"/>
+            <g transform="translate(150, 77)">
+              <rect x="0" y="0" width="60" height="15" rx="4" fill="#0d1117" fill-opacity="0.88" stroke="#30363d" stroke-width="0.8"/>
+              <text id="txtBcn" x="30" y="10.5" fill="#c9d1d9" font-size="8.5" font-weight="600" text-anchor="middle">BCN 0%</text>
+            </g>
+          </svg>
+          <div id="acftBadge" class="acft-badge dim" title="Aircraft blink library">
+            <span class="acft-badge-kicker">Aircraft</span>
+            <span id="acftBadgeName">Custom timing</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Master Cockpit Switches <span class="hint">5 LEDs: Nav L/R · Strobes L/R · Beacon</span></h2>
+        <div class="btn-group">
+          <button id="btnAuto" onclick="setMode(0)">MSFS 2024 UDP Auto</button>
+          <button id="btnMan" class="active" onclick="setMode(1)">Simulation / Manual</button>
+        </div>
+        <div class="btn-3">
+          <button id="tNav" class="active" onclick="toggle('nav')">NAV</button>
+          <button id="tBcn" class="active" onclick="toggle('beacon')">BEACON</button>
+          <button id="tStr" class="active" onclick="toggle('strobe')">STROBES</button>
+        </div>
+        <div class="btn-phase">
+          <button id="phTaxi" onclick="phasePreset('taxi',1,1,0)">Taxi</button>
+          <button id="phTof" onclick="phasePreset('tof',1,1,1)">Takeoff</button>
+          <button id="phCruise" onclick="phasePreset('cruise',1,1,1)">Cruise</button>
+          <button id="phLand" onclick="phasePreset('land',1,1,0)">Landing</button>
+          <button id="phNight" onclick="phasePreset('night',1,0,0)">Night Park</button>
+        </div>
+        <button class="off-btn" onclick="allOff()">ALL OFF</button>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: TIMING/SYNC + BRIGHTNESS/POWER -->
+    <div class="col">
+      <div class="card" id="timingCard">
+        <h2>Strobe Sync &amp; Flash Timing <span class="hint" id="timingLockHint"></span></h2>
+        <div class="btn-3" style="margin-top:0; margin-bottom:6px;">
+          <button id="btnSync" onclick="toggleSync()">Sync L+R: OFF</button>
+          <button id="btnAlt" onclick="toggleAlt()" disabled>Alt Beacon: OFF</button>
+          <button id="btnTim" class="active" onclick="toggleTiming()">Pulse: AUTO</button>
+        </div>
+        <div class="acft-select-wrap">
+          <label for="acftSelect">Aircraft blink library</label>
+          <select id="acftSelect" onchange="aircraftPreset(this.value)"></select>
+        </div>
+        <div class="row">
+          <div><label>Flashes per Burst</label><span class="hint">Pulses per strobe trigger (1x - 10x)</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="sCnt" min="1" max="10" step="1" value="1" oninput="upd()"><span class="val" id="vSCnt">1x</span></div>
+        </div>
+        <div class="row">
+          <div><label>Strobe Cycle Speed</label><span class="hint">Repeat interval for strobe sequence</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="sCyc" min="600" max="2500" step="50" value="1200" oninput="upd()"><span class="val" id="vSCyc">1200ms</span></div>
+        </div>
+        <div class="row">
+          <div><label>Strobe Flash Pulse</label><span class="hint" id="hintSPls">Auto-fitted to burst count &amp; cycle</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="sPls" min="15" max="150" step="5" value="50" disabled oninput="upd()"><span class="val" id="vSPls">50ms</span></div>
+        </div>
+        <div class="row">
+          <div><label id="lblBCyc">Beacon Cycle Speed</label><span class="hint" id="hintBCyc">Independent beacon interval</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bCyc" min="500" max="2200" step="50" value="1000" oninput="upd()"><span class="val" id="vBCyc">1000ms</span></div>
+        </div>
+        <div class="row">
+          <div><label>Beacon Pulse Width</label><span class="hint">Duration red beacon stays lit</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bPls" min="30" max="200" step="5" value="90" oninput="upd()"><span class="val" id="vBPls">90ms</span></div>
+        </div>
+      </div>
+
+      <div class="card grow">
+        <h2>Channel Brightness &amp; Power Limit</h2>
+        <div class="row">
+          <div><label>Left Red Nav (GPIO 4)</label><span class="hint">6.8&Omega; Resistor</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bNavL" min="0" max="100" value="80" oninput="upd()"><span class="val" id="vNavL">80%</span></div>
+        </div>
+        <div class="row">
+          <div><label>Right Green Nav (GPIO 5)</label><span class="hint">4.7&Omega; Resistor</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bNavR" min="0" max="100" value="80" oninput="upd()"><span class="val" id="vNavR">80%</span></div>
+        </div>
+        <div class="row">
+          <div><label>Left White Strobe (GPIO 6)</label><span class="hint">4.7&Omega; Flash Brightness</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bStrL" min="0" max="100" value="100" oninput="upd()"><span class="val" id="vStrL">100%</span></div>
+        </div>
+        <div class="row">
+          <div><label>Right White Strobe (GPIO 7)</label><span class="hint">4.7&Omega; Flash Brightness</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bStrR" min="0" max="100" value="100" oninput="upd()"><span class="val" id="vStrR">100%</span></div>
+        </div>
+        <div class="row">
+          <div><label>Top Red Beacon (GPIO 8)</label><span class="hint">6.8&Omega; Anti-Collision</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bBcn" min="0" max="100" value="90" oninput="upd()"><span class="val" id="vBcn">90%</span></div>
+        </div>
+        <div class="row">
+          <div><label>USB-A Current Safety Cap</label><span class="hint">Scales peak current draw</span></div>
+          <div style="display:flex;align-items:center;"><input type="range" id="bCap" min="30" max="100" value="85" oninput="upd()"><span class="val" id="vCap">85%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const statusEl = document.getElementById('statusBadge');
+let st = { man:1, nav:1, beacon:1, strobe:1, sync:1, alt:0, mtim:0 };
+let activeAircraft = 'boeing';
+let activePhase = '';
+let saveBadgeTimer = null;
+let syncTimer = null;
+let syncInFlight = false;
+let syncPending = false;
+let espClockOffset = null; // espMillis ≈ performance.now() + espClockOffset
+// Physical LEDs lag the math slightly (PWM/driver + perception); adjustable in Settings.
+let previewLagMs = 0;
+
+function applyEspClock(espNow, tSend, tRecv){
+  if (typeof espNow !== 'number') return;
+  const rtt = Math.max(0, tRecv - tSend);
+  // Bias toward later ESP time (full RTT) so preview does not run ahead of hardware
+  const sample = (espNow + rtt) - tRecv;
+  espClockOffset = (espClockOffset == null) ? sample : (espClockOffset * 0.72 + sample * 0.28);
+}
+
+function espNowMs(){
+  return Math.floor(performance.now() + (espClockOffset || 0) - previewLagMs);
+}
+
+// Approximate exterior strobe/beacon patterns (not official OEM timing).
+// Keep ids short (<=23 chars). Groups feed the dropdown optgroups.
+const AIRCRAFT = {
+  // Families / generic
+  boeing:  { label:'Boeing (generic 1×)', group:'Families', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  airbus:  { label:'Airbus (generic 2×)', group:'Families', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  embraer: { label:'Embraer (generic 2×)', group:'Families', sync:1, alt:0, cnt:2, sc:1200, sp:50, bc:1000, bp:90 },
+  cessna:  { label:'GA / Cessna (alt 1×)', group:'Families', sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 },
+  comet:   { label:'Whelen CometFlash 4×', group:'Families', sync:1, alt:0, cnt:4, sc:1400, sp:35, bc:1100, bp:90 },
+  bizjet:  { label:'Bizjet (generic 2×)', group:'Families', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 },
+  // Boeing
+  b737:    { label:'Boeing 737 / MAX', group:'Boeing', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  b747:    { label:'Boeing 747', group:'Boeing', sync:1, alt:0, cnt:1, sc:1250, sp:55, bc:1050, bp:95 },
+  b757:    { label:'Boeing 757', group:'Boeing', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  b767:    { label:'Boeing 767', group:'Boeing', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  b777:    { label:'Boeing 777', group:'Boeing', sync:1, alt:0, cnt:1, sc:1150, sp:50, bc:1000, bp:90 },
+  b787:    { label:'Boeing 787', group:'Boeing', sync:1, alt:0, cnt:1, sc:1100, sp:45, bc:950, bp:85 },
+  // Airbus
+  a220:    { label:'Airbus A220', group:'Airbus', sync:1, alt:1, cnt:2, sc:1150, sp:45, bc:1150, bp:95 },
+  a320:    { label:'Airbus A320 family', group:'Airbus', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  a330:    { label:'Airbus A330', group:'Airbus', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  a350:    { label:'Airbus A350', group:'Airbus', sync:1, alt:1, cnt:2, sc:1050, sp:40, bc:1050, bp:95 },
+  a380:    { label:'Airbus A380', group:'Airbus', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  // Regional / other airliners
+  e170:    { label:'Embraer E-Jets', group:'Regional', sync:1, alt:0, cnt:2, sc:1200, sp:50, bc:1000, bp:90 },
+  crj:     { label:'CRJ / Bombardier RJ', group:'Regional', sync:1, alt:0, cnt:2, sc:1150, sp:45, bc:1000, bp:90 },
+  dash8:   { label:'Dash 8 / Q400', group:'Regional', sync:1, alt:0, cnt:1, sc:1200, sp:55, bc:1100, bp:95 },
+  atr:     { label:'ATR 42/72', group:'Regional', sync:1, alt:0, cnt:1, sc:1250, sp:55, bc:1150, bp:95 },
+  md80:    { label:'MD-80 / MD-90', group:'Regional', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  // Bizjets
+  citation:{ label:'Cessna Citation', group:'Bizjet', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 },
+  learjet: { label:'Learjet', group:'Bizjet', sync:1, alt:1, cnt:2, sc:950, sp:40, bc:950, bp:80 },
+  gulfstrm:{ label:'Gulfstream', group:'Bizjet', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:85 },
+  challeng:{ label:'Challenger / Global', group:'Bizjet', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 },
+  // GA
+  c172:    { label:'Cessna 172', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 },
+  c208:    { label:'Cessna 208 Caravan', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1250, sp:60, bc:1200, bp:100 },
+  sr22:    { label:'Cirrus SR20/SR22', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1150, sp:55, bc:1150, bp:95 },
+  da40:    { label:'Diamond DA40/DA62', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1200, sp:55, bc:1200, bp:100 },
+  piper:   { label:'Piper (generic GA)', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 }
+};
+
+function fillAircraftSelect(){
+  const sel = document.getElementById('acftSelect');
+  if (!sel) return;
+  const groups = {};
+  Object.entries(AIRCRAFT).forEach(([id, p])=>{
+    const g = p.group || 'Other';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push({ id, label: p.label || id });
+  });
+  sel.innerHTML = '';
+  Object.keys(groups).forEach(g=>{
+    const og = document.createElement('optgroup');
+    og.label = g;
+    groups[g].forEach(item=>{
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+  if (activeAircraft && AIRCRAFT[activeAircraft]) sel.value = activeAircraft;
+  else sel.value = 'boeing';
+}
+
+function setMode(m){ st.man = m; sync(true); }
+function toggle(k){ st[k] = st[k] ? 0 : 1; activePhase = ''; sync(true); }
+function allOff(){
+  st.man = 1;
+  st.nav = 0; st.beacon = 0; st.strobe = 0;
+  activePhase = '';
+  sync(true);
+}
+function phasePreset(name, nav, bcn, str){
+  st.man = 1;
+  st.nav = nav; st.beacon = bcn; st.strobe = str;
+  activePhase = name;
+  sync(true);
+}
+function toggleSync(){
+  st.sync = st.sync ? 0 : 1;
+  if (!st.sync) st.alt = 0;
+  activeAircraft = '';
+  upd(true);
+}
+function toggleAlt(){
+  if (!st.sync) return;
+  st.alt = st.alt ? 0 : 1;
+  activeAircraft = '';
+  upd(true);
+}
+function toggleTiming(){
+  st.mtim = st.mtim ? 0 : 1;
+  activeAircraft = '';
+  upd(true);
+}
+function aircraftPreset(name){
+  const p = AIRCRAFT[name];
+  if (!p) return;
+  activeAircraft = name;
+  st.man = 1;
+  st.sync = p.sync;
+  st.alt = p.alt;
+  st.mtim = 0;
+  sCnt.value = p.cnt;
+  sCyc.value = p.sc;
+  sPls.value = p.sp;
+  bCyc.value = p.bc;
+  bPls.value = p.bp;
+  st.nav = 1; st.beacon = 1; st.strobe = 1;
+  upd(true);
+}
+
+function computeAutoPulse(){
+  const cnt = Number(sCnt.value);
+  const sc  = Number(sCyc.value);
+  const split = (!st.sync || st.alt) ? 0.44 : 0.72;
+  const budget = sc * split;
+  const raw = Math.floor(budget / (cnt * 2.1 - 1.1));
+  return Math.max(15, Math.min(70, Math.round(raw / 5) * 5));
+}
+
+function applyUiLabels(){
+  ['NavL','NavR','StrL','StrR','Bcn','Cap'].forEach(id=>{
+    document.getElementById('v'+id).innerText = document.getElementById('b'+id).value + '%';
+  });
+  vSCnt.innerText = sCnt.value + 'x';
+  vSCyc.innerText = sCyc.value + 'ms';
+  vSPls.innerText = sPls.value + 'ms';
+  vBCyc.innerText = bCyc.value + 'ms';
+  vBPls.innerText = bPls.value + 'ms';
+
+  btnAuto.className = st.man ? '' : 'active';
+  btnMan.className  = st.man ? 'active' : '';
+  tNav.className = st.nav ? 'active' : '';
+  tBcn.className = st.beacon ? 'active' : '';
+  tStr.className = st.strobe ? 'active' : '';
+
+  phTaxi.className   = activePhase === 'taxi'  ? 'active' : '';
+  phTof.className    = activePhase === 'tof'   ? 'active' : '';
+  phCruise.className = activePhase === 'cruise'? 'active' : '';
+  phLand.className   = activePhase === 'land'  ? 'active' : '';
+  phNight.className  = activePhase === 'night' ? 'active' : '';
+
+  const acftSel = document.getElementById('acftSelect');
+  if (acftSel && activeAircraft && AIRCRAFT[activeAircraft]) acftSel.value = activeAircraft;
+
+  btnSync.className = st.sync ? 'active' : '';
+  btnSync.innerText = st.sync ? 'Sync L+R: ON' : 'Sync L+R: OFF';
+
+  btnAlt.disabled = !st.sync;
+  btnAlt.className = (st.sync && st.alt) ? 'active' : '';
+  btnAlt.innerText = (st.sync && st.alt) ? 'Alt Beacon: ON' : 'Alt Beacon: OFF';
+
+  btnTim.className = !st.mtim ? 'active' : '';
+  btnTim.innerText = !st.mtim ? 'Pulse: AUTO' : 'Pulse: MANUAL';
+  sPls.disabled = !st.mtim;
+  hintSPls.innerText = !st.mtim ? 'Auto-fitted to burst count & cycle' : 'Manual pulse override active';
+
+  const locked = (st.sync && st.alt);
+  bCyc.disabled = locked;
+  hintBCyc.innerText = locked ? 'Fires strictly after strobe burst finishes' : 'Independent beacon interval';
+
+  // MSFS UDP Auto: timing is driven by detected aircraft - lock the whole timing card
+  const msfsLock = !st.man;
+  const timingControls = [
+    btnSync, btnAlt, btnTim,
+    document.getElementById('acftSelect'),
+    sCnt, sCyc, sPls, bCyc, bPls
+  ];
+  timingControls.forEach(el=>{
+    if (!el) return;
+    if (msfsLock) el.disabled = true;
+    else if (el === btnAlt) el.disabled = !st.sync;
+    else if (el === sPls) el.disabled = !st.mtim;
+    else if (el === bCyc) el.disabled = locked;
+    else el.disabled = false;
+  });
+  const lockHint = document.getElementById('timingLockHint');
+  const acftLabel = (activeAircraft && AIRCRAFT[activeAircraft])
+    ? AIRCRAFT[activeAircraft].label
+    : (activeAircraft || '');
+  if (lockHint) {
+    lockHint.textContent = msfsLock
+      ? ('MSFS auto' + (acftLabel ? (': ' + acftLabel) : ''))
+      : '';
+  }
+  const timingCard = document.getElementById('timingCard');
+  if (timingCard) timingCard.style.opacity = msfsLock ? '0.72' : '1';
+
+  const badge = document.getElementById('acftBadge');
+  const badgeName = document.getElementById('acftBadgeName');
+  const badgeKicker = badge ? badge.querySelector('.acft-badge-kicker') : null;
+  if (badge && badgeName && badgeKicker) {
+    if (acftLabel) {
+      badgeKicker.textContent = msfsLock ? 'Detected' : 'Library';
+      badgeName.textContent = acftLabel;
+      badge.classList.remove('dim');
+      badge.title = msfsLock
+        ? ('MSFS detected: ' + acftLabel)
+        : ('Aircraft blink library: ' + acftLabel);
+    } else {
+      badgeKicker.textContent = 'Aircraft';
+      badgeName.textContent = 'Custom timing';
+      badge.classList.add('dim');
+      badge.title = 'No library match - custom flash timing';
+    }
+  }
+
+  const modeTxt = !st.sync
+    ? `Alternating L/R (${sCnt.value}x)`
+    : (st.alt ? `Synced L+R / Seq Beacon (${sCnt.value}x)` : `Synced L+R Strobes (${sCnt.value}x)`);
+  modeBadge.innerText = modeTxt;
+}
+
+function upd(push = true){
+  if (!st.mtim) {
+    sPls.value = computeAutoPulse();
+  }
+  if (push) matchAircraftFromConfig();
+  applyUiLabels();
+  if (push) sync(true);
+}
+
+function flushSync(){
+  syncTimer = null;
+  if (syncInFlight) {
+    syncPending = true;
+    return;
+  }
+  syncInFlight = true;
+  syncPending = false;
+  const q = `/set?man=${st.man}&nav=${st.nav}&bcn=${st.beacon}&str=${st.strobe}`
+          + `&sync=${st.sync}&alt=${st.alt}&cnt=${sCnt.value}&mtim=${st.mtim}`
+          + `&nl=${bNavL.value}&nr=${bNavR.value}&sl=${bStrL.value}&sr=${bStrR.value}&bc=${bBcn.value}&cap=${bCap.value}`
+          + `&sc=${sCyc.value}&sp=${sPls.value}&bc2=${bCyc.value}&bp=${bPls.value}`
+          + `&acft=${encodeURIComponent(activeAircraft || '')}`;
+  const tSend = performance.now();
+  fetch(q, { cache: 'no-store' }).then(r=>r.json().catch(()=>({})).then(d=>({d, tRecv: performance.now()}))).then(({d, tRecv})=>{
+    if (d && typeof d.now === 'number') applyEspClock(d.now, tSend, tRecv);
+    clearTimeout(saveBadgeTimer);
+    saveBadgeTimer = setTimeout(()=>{
+      statusEl.innerText = 'SAVED IN FLASH';
+      statusEl.style.color = '#30d158';
+    }, 850);
+  }).catch(()=>{
+    statusEl.innerText = 'OFFLINE';
+    statusEl.style.color = '#f85149';
+  }).finally(()=>{
+    syncInFlight = false;
+    if (syncPending) flushSync();
+  });
+}
+
+function sync(push){
+  applyUiLabels();
+  if (!push) return;
+  statusEl.innerText = 'SAVING...';
+  statusEl.style.color = '#e3b341';
+  if (!syncTimer) {
+    syncTimer = setTimeout(flushSync, 40);
+  }
+}
+
+function isBurstActive(phase, offset, pulse, gap, count){
+  if (phase < offset) return false;
+  const rel = phase - offset;
+  const step = pulse + gap;
+  for (let i = 0; i < count; i++) {
+    const start = i * step;
+    if (rel >= start && rel < start + pulse) return true;
+  }
+  return false;
+}
+
+function paintSvgLed(haloId, dotId, txtId, label, pct, color){
+  const halo = document.getElementById(haloId);
+  const dot  = document.getElementById(dotId);
+  const txt  = document.getElementById(txtId);
+  txt.textContent = `${label} ${pct}%`;
+  if (pct > 0) {
+    const alpha = Math.min(1, 0.35 + (pct / 100) * 0.65);
+    halo.setAttribute('opacity', alpha.toFixed(2));
+    halo.setAttribute('r', (16 + (pct / 100) * 16).toFixed(1));
+    dot.setAttribute('fill', color);
+    dot.setAttribute('stroke', '#ffffff');
+    dot.setAttribute('r', (4.5 + (pct / 100) * 1.8).toFixed(1));
+  } else {
+    halo.setAttribute('opacity', '0');
+    dot.setAttribute('fill', '#21262d');
+    dot.setAttribute('stroke', '#58657a');
+    dot.setAttribute('r', '4.5');
+  }
+}
+
+function renderLoop(){
+  // Match ESP lighting phase: same millis() timeline as updateLightingPattern()
+  const t = espNowMs(), cap = Number(bCap.value) / 100;
+  const pNavL = st.nav ? Math.round(Number(bNavL.value) * cap) : 0;
+  const pNavR = st.nav ? Math.round(Number(bNavR.value) * cap) : 0;
+
+  let pStrL = 0, pStrR = 0;
+  if (st.strobe) {
+    const cnt = Number(sCnt.value);
+    const sc = Number(sCyc.value), sp = Number(sPls.value), gap = Math.round(sp * 1.1), half = Math.floor(sc / 2), sPhase = t % sc;
+    const burst1 = isBurstActive(sPhase, 0, sp, gap, cnt);
+    const burst2 = isBurstActive(sPhase, half, sp, gap, cnt);
+    if (burst1) pStrL = Math.round(Number(bStrL.value) * cap);
+    if (st.sync ? burst1 : burst2) pStrR = Math.round(Number(bStrR.value) * cap);
+  }
+
+  const cnt = Number(sCnt.value);
+  const sc = Number(sCyc.value), sp = Number(sPls.value), gap = Math.round(sp * 1.1), half = Math.floor(sc / 2), sPhase = t % sc;
+  const burst1 = isBurstActive(sPhase, 0, sp, gap, cnt);
+  const bc = Number(bCyc.value), bp = Number(bPls.value);
+  let bOn = false;
+  if (st.beacon) {
+    if (st.sync && st.alt && st.strobe) {
+      const burstEnd = (cnt * sp) + ((cnt - 1) * gap);
+      const bcnStart = Math.max(half, burstEnd + gap);
+      bOn = !burst1 && (sPhase >= bcnStart && sPhase < bcnStart + bp);
+    } else {
+      bOn = ((t % bc) < bp);
+    }
+  }
+  const pBcn = bOn ? Math.round(Number(bBcn.value) * cap) : 0;
+
+  paintSvgLed('hNavL', 'bNavL_dot', 'txtNavL', 'L NAV', pNavL, '#ff3b30');
+  paintSvgLed('hNavR', 'bNavR_dot', 'txtNavR', 'R NAV', pNavR, '#30d158');
+  paintSvgLed('hStrL', 'bStrL_dot', 'txtStrL', 'L STR', pStrL, '#ffffff');
+  paintSvgLed('hStrR', 'bStrR_dot', 'txtStrR', 'R STR', pStrR, '#ffffff');
+  paintSvgLed('hBcn',  'bBcn_dot',  'txtBcn',  'BCN',   pBcn,  '#ff3b30');
+  requestAnimationFrame(renderLoop);
+}
+
+function matchAircraftFromConfig(){
+  // Prefer the current library id when several entries share the same timing.
+  if (activeAircraft && AIRCRAFT[activeAircraft]) {
+    const p = AIRCRAFT[activeAircraft];
+    if (st.sync===p.sync && st.alt===p.alt && Number(sCnt.value)===p.cnt
+        && Number(sCyc.value)===p.sc && Number(sPls.value)===p.sp
+        && Number(bCyc.value)===p.bc && Number(bPls.value)===p.bp) {
+      return;
+    }
+  }
+  for (const [name, p] of Object.entries(AIRCRAFT)) {
+    if (st.sync===p.sync && st.alt===p.alt && Number(sCnt.value)===p.cnt
+        && Number(sCyc.value)===p.sc && Number(sPls.value)===p.sp
+        && Number(bCyc.value)===p.bc && Number(bPls.value)===p.bp) {
+      activeAircraft = name;
+      return;
+    }
+  }
+  activeAircraft = '';
+}
+
+function setLinkOnline(on){
+  const el = document.getElementById('linkBadge');
+  if (!el) return;
+  el.textContent = on ? 'Online' : 'Offline';
+  el.className = 'link-badge ' + (on ? 'online' : 'offline');
+}
+
+(()=>{
+  const tSend = performance.now();
+  fetch('/config', { cache: 'no-store' }).then(r=>r.json().then(c=>({c, tRecv: performance.now()}))).then(({c, tRecv})=>{
+  setLinkOnline(true);
+  applyEspClock(c.now, tSend, tRecv);
+  st.man = c.man; st.nav = c.nav; st.beacon = c.bcn; st.strobe = c.str;
+  st.sync = c.sync; st.alt = c.alt; st.mtim = c.mtim;
+  sCnt.value = c.cnt; sCyc.value = c.sc; sPls.value = c.sp;
+  bCyc.value = c.bc2; bPls.value = c.bp;
+  bNavL.value = c.nl; bNavR.value = c.nr;
+  bStrL.value = c.sl; bStrR.value = c.sr;
+  bBcn.value = c.bc; bCap.value = c.cap;
+  const fv = document.getElementById('fwVer');
+  if (fv && c.fw) fv.textContent = c.fw;
+  if (typeof c.lag === 'number') previewLagMs = Math.max(0, Math.min(1000, c.lag|0));
+  if (c.acft) activeAircraft = c.acft;
+  else matchAircraftFromConfig();
+  window.__ghLocal = c.ghlocal ? 1 : 0;
+  window.__ghAutoUpdate = c.ghupd ? 1 : 0;
+  const fwMsg = document.getElementById('fwUpdMsg');
+  const fwChk = document.getElementById('btnFwCheck');
+  if (fwMsg && c.ghlocal) {
+    fwMsg.textContent = 'Local only';
+    fwMsg.style.color = 'var(--muted)';
+  }
+  if (fwChk && c.ghlocal) fwChk.title = 'Online checks disabled - turn Local only off in Settings';
+  fillAircraftSelect();
+  upd(false);
+}).catch(()=>{ setLinkOnline(false); fillAircraftSelect(); upd(false); });
+})();
+
+(function(){
+  const btn = document.getElementById('btnFwCheck');
+  const btnApply = document.getElementById('btnFwApply');
+  const msg = document.getElementById('fwUpdMsg');
+  const panel = document.getElementById('fwUpdPanel');
+  const title = document.getElementById('fwUpdTitle');
+  const notes = document.getElementById('fwNotes');
+  const barWrap = document.getElementById('fwBarWrap');
+  const bar = document.getElementById('fwBar');
+  const progRow = document.getElementById('fwProgRow');
+  const progText = document.getElementById('fwProgText');
+  if (!btn || !msg) return;
+  let pollTimer = null;
+
+  function friendlyNotes(raw, version){
+    const lines = (raw || '').replace(/\\n/g, '\n').split('\n').map(l=>l.trim()).filter(l=>{
+      if (!l) return false;
+      if (/^#+\s*/.test(l) && /what'?s new/i.test(l)) return false;
+      if (/automatic ota build/i.test(l)) return false;
+      if (/commit\s*`?[0-9a-f]{7,}/i.test(l)) return false;
+      if (/[0-9a-f]{40}/i.test(l)) return false;
+      if (/AircraftLights-ESP32S3\.bin/i.test(l)) return false;
+      if (/\/releases\/latest/i.test(l)) return false;
+      if (/ESP32 boards with GitHub/i.test(l)) return false;
+      if (/Baseline USB builds/i.test(l)) return false;
+      if (/Install from the device/i.test(l)) return false;
+      if (/Install from the dashboard/i.test(l)) return false;
+      if (/OTA package/i.test(l)) return false;
+      return true;
+    }).map(l=>l.replace(/^[-*•]\s+/, '• '));
+    if (!lines.length) {
+      return 'Version ' + (version || 'new') + ' is ready to install.\nBug fixes and improvements.';
+    }
+    return lines.join('\n');
+  }
+
+  function showNotes(text, version){
+    const body = document.getElementById('fwNotesBody');
+    const t = friendlyNotes(text, version);
+    notes.style.display = 'block';
+    if (body) body.textContent = t; else notes.textContent = t;
+  }
+
+  function paintUpdate(d){
+    if (d.fw) document.getElementById('fwVer').textContent = d.fw;
+    window.__ghLocal = d.local ? 1 : 0;
+    window.__ghAutoUpdate = d.autoupdate ? 1 : 0;
+    msg.textContent = d.busy ? '' : (d.newer ? '' : (d.msg || ''));
+    msg.style.color = (d.msg||'').indexOf('Up to date')>=0 ? 'var(--green)' : ((d.msg||'').toLowerCase().indexOf('fail')>=0 ? 'var(--red)' : 'var(--muted)');
+    if (d.busy || d.newer) {
+      panel.classList.add('show');
+      title.textContent = d.busy
+        ? ('Updating to version ' + (d.remote || '…'))
+        : (d.autoupdate ? ('Auto-installing ' + (d.remote || '…')) : ('Update to version ' + (d.remote || '…')));
+      showNotes(d.notes, d.remote);
+      // Hide manual Install while busy or while Auto-update owns the install
+      btnApply.style.display = (d.busy || d.autoupdate) ? 'none' : 'block';
+      btnApply.textContent = 'Install ' + (d.remote || '');
+    } else {
+      panel.classList.remove('show');
+    }
+    if (d.busy) {
+      barWrap.style.display = 'block';
+      progRow.style.display = 'block';
+      const pct = (d.pct >= 0) ? d.pct : 0;
+      bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      const phase = d.phase || 'Updating';
+      let line = phase + ' - ' + pct + '%';
+      if (d.bps > 0 && /download/i.test(phase)) {
+        const bps = Number(d.bps);
+        const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
+                  : bps >= 1024 ? Math.round(bps/1024) + ' KB/s'
+                  : bps + ' B/s';
+        line += ' · ' + spd;
+      }
+      progText.textContent = line;
+      if (!pollTimer) startPoll();
+    } else if (!d.busy) {
+      barWrap.style.display = 'none';
+      progRow.style.display = 'none';
+    }
+  }
+
+  function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  function startPoll(){
+    stopPoll();
+    pollTimer = setInterval(()=>{
+      fetch('/ghota/progress', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+        paintUpdate(d);
+        if (!d.busy) {
+          stopPoll();
+          btn.disabled = false;
+          if ((d.msg||'').indexOf('rebooting')>=0 || (d.phase||'') === 'Updating system') {
+            progText.textContent = 'Rebooting into new firmware…';
+            setTimeout(()=>location.reload(), 6000);
+          }
+        }
+      }).catch(()=>{});
+    }, 400);
+  }
+
+  btn.onclick = ()=>{
+    if (window.__ghLocal) {
+      msg.textContent = 'Local only - enable online updates in Settings';
+      msg.style.color = 'var(--muted)';
+      return;
+    }
+    btn.disabled = true;
+    const willApply = !!window.__ghAutoUpdate;
+    msg.textContent = willApply ? 'Checking / auto-installing…' : 'Checking…';
+    fetch('/ghota/check?apply=' + (willApply ? 1 : 0), {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      window.__ghLocal = d.local ? 1 : 0;
+      window.__ghAutoUpdate = d.autoupdate ? 1 : 0;
+      paintUpdate(d);
+      if (d.local) {
+        msg.textContent = 'Local only - enable online updates in Settings';
+        msg.style.color = 'var(--muted)';
+      }
+      if (d.busy) startPoll();
+    }).catch(()=>{
+      msg.textContent = 'Check failed';
+      msg.style.color = 'var(--red)';
+    }).finally(()=>{ btn.disabled = false; });
+  };
+
+  // Catch auto-install started from Settings / boot timer
+  setInterval(()=>{
+    if (pollTimer || window.__ghLocal) return;
+    fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      if (d.busy || (d.autoupdate && d.newer)) paintUpdate(d);
+      if (d.busy) startPoll();
+    }).catch(()=>{});
+  }, 2500);
+
+  if (btnApply) btnApply.onclick = ()=>{
+    if (window.__ghLocal) {
+      msg.textContent = 'Local only - enable online updates in Settings';
+      msg.style.color = 'var(--muted)';
+      return;
+    }
+    btn.disabled = true;
+    btnApply.disabled = true;
+    barWrap.style.display = 'block';
+    progRow.style.display = 'block';
+    bar.style.width = '0%';
+    progText.textContent = 'Starting - 0%';
+    fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      paintUpdate(d);
+      if (d.busy) startPoll();
+      else {
+        btn.disabled = false;
+        btnApply.disabled = false;
+      }
+    }).catch(()=>{
+      progText.textContent = 'Update request failed';
+      btn.disabled = false;
+      btnApply.disabled = false;
+    });
+  };
+})();
+
+setInterval(()=>{
+  const tSend = performance.now();
+  fetch('/state', { cache: 'no-store' }).then(r=>{
+    if (!r.ok) throw 0;
+    return r.json().then(d=>({d, tRecv: performance.now()}));
+  }).then(({d, tRecv})=>{
+    setLinkOnline(true);
+    applyEspClock(d.now, tSend, tRecv);
+    if (!st.man && !syncInFlight && !syncTimer) {
+      st.nav = d.nav; st.beacon = d.bcn; st.strobe = d.str;
+      if (typeof d.man === 'number') st.man = d.man;
+      if (typeof d.sync === 'number') st.sync = d.sync;
+      if (typeof d.alt === 'number') st.alt = d.alt;
+      if (typeof d.mtim === 'number') st.mtim = d.mtim;
+      if (typeof d.cnt === 'number') sCnt.value = d.cnt;
+      if (typeof d.sc === 'number') sCyc.value = d.sc;
+      if (typeof d.sp === 'number') sPls.value = d.sp;
+      if (typeof d.bc2 === 'number') bCyc.value = d.bc2;
+      if (typeof d.bp === 'number') bPls.value = d.bp;
+      if (d.acft) activeAircraft = d.acft;
+      else matchAircraftFromConfig();
+      applyUiLabels();
+    } else if (typeof d.man === 'number' && d.man !== st.man) {
+      st.man = d.man;
+      applyUiLabels();
+    }
+  }).catch(()=>setLinkOnline(false));
+}, 180);
+
+requestAnimationFrame(renderLoop);
+</script>
+</body>
+</html>
