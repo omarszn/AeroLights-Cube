@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.8
+# AeroCube dashboard and recovery · v2.5.9
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -23,6 +23,15 @@ compatibility and arrange a stock backup and wired recovery before a first insta
 Wi-Fi password. This includes the manual updater, installing a GitHub release,
 recovery and Wi-Fi reset. On v2.0.1, use those credentials to open the dashboard
 and install the new version. Updating can overwrite the original factory image.
+
+**Changing the password:** open **System & updates → Admin password**, enter
+the current password and a new one twice (8–20 letters or digits). It is saved
+to the cube's flash and survives restarts, firmware updates and Reset Wi-Fi.
+The same password signs you in to maintenance pages, protects the setup
+hotspot and is used by Arduino IDE network uploads. Your browser will ask you
+to sign in again. This works only on your home network, not on a hotspot. If
+you forget it, use the three-start pairing recovery described below; its setup
+page lets you choose a new key.
 
 **Reset Wi-Fi** forgets the cube's network and restarts setup. It does not
 erase the device key or change the lights. The lights have their own IP and

@@ -168,6 +168,13 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <div class="row"><span class="muted">Startup app</span><span id="startup">—</span></div>
 <div class="row"><span class="muted">Time sync</span><span id="ntp">—</span></div>
 <small>Firmware installation, recovery and Wi-Fi reset require admin and the device key shown at startup.</small>
+<hr><h2>Admin password</h2>
+<form id="passwordForm" class="stack">
+<small>Signs you in here, protects the setup hotspot and Arduino IDE uploads. It is saved on the cube and survives restarts and updates.</small>
+<label>Current password<input id="pwCurrent" type="password" autocomplete="current-password" required></label>
+<label>New password (8–20 letters or digits)<input id="pwNew" type="password" autocomplete="new-password" minlength="8" maxlength="20" pattern="[A-Za-z0-9]{8,20}" required></label>
+<label>Repeat new password<input id="pwRepeat" type="password" autocomplete="new-password" minlength="8" maxlength="20" required></label>
+<button class="primary" id="pwSave">Change password</button><output id="pwState" aria-live="polite"></output></form>
 <hr><h2>GitHub Online Updater</h2><small>)AC" GITHUB_REPO R"AC( · latest release</small>
 <button id="check">Check for Updates</button>
 <button class="primary" id="install" disabled>Install Latest from GitHub</button>
@@ -353,6 +360,18 @@ $('brightness').onchange=()=>control({brightness:$('brightness').value});
 $('settings').onsubmit=async e=>{
  e.preventDefault();const body=new FormData(e.target);body.set('auto',$('auto').checked?'1':'0');
  try{await api('/settings',body);await refreshStatus();put('saved','Settings saved');companion($('lights').value)}catch(err){put('saved',err.message)}
+};
+$('passwordForm').onsubmit=async e=>{
+ e.preventDefault();
+ const current=$('pwCurrent').value,next=$('pwNew').value;
+ if(next!==$('pwRepeat').value){put('pwState','The new passwords do not match');return}
+ if(!/^[A-Za-z0-9]{8,20}$/.test(next)){put('pwState','Use 8–20 letters or digits');return}
+ $('pwSave').disabled=true;
+ try{
+  const d=await api('/password',{current,next});
+  put('pwState',d.message);e.target.reset();
+  setTimeout(()=>location.reload(),1500);
+ }catch(err){put('pwState',err.message);$('pwSave').disabled=false}
 };
 for(const id of ['check','install','reset'])$(id).onclick=async()=>{
  if(id!=='check'&&!confirm(id==='install'?'Overwrite the other firmware slot, install the latest firmware and reboot?':'Forget Wi-Fi and restart in setup mode?'))return;
