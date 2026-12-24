@@ -33,8 +33,8 @@ static void testTouch() {
   assert(feed(1510,1)==1 && pad.holds==1 && pad.pressed);
   assert(!feed(1510,200) && !feed(0,40) && !feed(1510,120));
   assert(!feed(1626,10) && pad.taps==1 && pad.holds==1);
-  assert(!feed(1590,10) && !feed(1626,10));
-  assert(!feed(1590,10,2) && feed(1626,5,2)==1);
+  assert(!feed(1560,10) && !feed(1626,10));
+  assert(!feed(1560,12,2) && feed(1626,5,2)==1);
   assert(!feed(1510,12,0) && !feed(1626,10,0));
   assert(!feed(1510,8) && !feed(0,90) && !feed(1626,8));
   assert(!pad.pressed && pad.taps==2 && pad.holds==1);

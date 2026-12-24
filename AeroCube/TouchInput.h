@@ -9,6 +9,7 @@ public:
   static constexpr uint32_t holdMs = 800;
   static constexpr uint32_t debounceMs = 25;
   static constexpr uint32_t minTapMs = 100;  // shorter contacts are noise, not a finger
+  static constexpr uint32_t maxTapMs = 550;  // slow drifts without hold are not taps
   float idle = 0;
   uint32_t raw = 0, recentLow = 0;
   bool pressed = false;
@@ -16,9 +17,9 @@ public:
   uint32_t taps = 0, holds = 0;
 
   float drop(uint8_t sensitivity) const {
-    // Low, normal and high sensitivity: 9%, 4% and 1.5% below idle.
-    const float delta = idle * (sensitivity == 0 ? 0.09f : sensitivity == 2 ? 0.015f : 0.04f);
-    return delta < 4 ? 4 : delta;
+    // Low, normal and high sensitivity: 9%, 5% and 3% below idle.
+    const float delta = idle * (sensitivity == 0 ? 0.09f : sensitivity == 2 ? 0.03f : 0.05f);
+    return delta < 8 ? 8 : delta;
   }
 
   Event sample(uint32_t value, uint32_t now, uint8_t sensitivity) {
@@ -52,7 +53,7 @@ public:
         held = false;
       } else if (!held) {
         if (changed-downAt >= holdMs) { ++holds; return Hold; }
-        if (changed-downAt < minTapMs) return None;
+        if (changed-downAt < minTapMs || changed-downAt > maxTapMs) return None;
         ++taps;
         return Tap;
       }

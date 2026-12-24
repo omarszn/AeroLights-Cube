@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.7
+# AeroCube dashboard and recovery · v2.5.8
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -96,14 +96,14 @@ timer, independent of traffic, Wi-Fi or the dashboard. Up to
 48 aircraft are plotted with collision-aware labels for up to four aircraft.
 Blips disappear after 20 seconds without fresh data.
 
-At `25.4052, 55.5136`, nine simplified basemaps (1, 2, 5, 10, 20, 40, 80,
-160 and 250 NM) are built into the cube. No phone or PC is needed for those
-maps. For a custom center or range, open the radar preview in an online browser
-to load a map. The browser requests map tiles for that area from OpenFreeMap,
-then sends a 10 KB raster to the cube. It stays in RAM until restart or a
-center/range change. If tiles cannot load, the scope says **NO MAP** and
-traffic continues independently. Reload the dashboard to retry. Polar areas
-outside ±85° are unsupported by the map. Not for real navigation.
+At `25.36915, 55.49644`, nine simplified basemaps (1, 2, 5, 10, 20, 40, 80,
+160 and 250 NM) are built into the cube's flash. No phone or PC is needed for
+those maps. For any other center or range, open the dashboard once in an online
+browser: it fetches map tiles for that area from OpenFreeMap, sends a 10 KB
+raster to the cube, and saves that map to flash (NVS) so it survives reboots.
+If tiles cannot load, the scope says **NO MAP** and traffic continues
+independently. Reload the dashboard to retry. Polar areas outside ±85° are
+unsupported by the map. Not for real navigation.
 
 Map attribution: [OpenFreeMap](https://openfreemap.org/) ·
 © [OpenMapTiles](https://openmaptiles.org/) · data ©
@@ -151,7 +151,7 @@ live panel shows GPIO 32, the idle baseline, trigger, current reading, recent
 low and counts since boot. Touch the top for a second and release. The reading
 should fall, the panel should show **Pressed**, and **Holds** should increment
 once. A short tap increments **Taps**, even when the clock is active. If the
-reading falls but not enough, choose **High** (1.5% drop instead of 4%).
+reading falls but not enough, choose **High** (3% drop instead of 5%).
 Choose **Low** (9%) for unwanted triggers. Sensitivity saves immediately and
 does not affect recovery pairing. If the reading stays flat, restart with
 the top untouched and check the board revision and sensor pin.

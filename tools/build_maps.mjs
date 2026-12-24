@@ -6,7 +6,7 @@ const {createCanvas}=createRequire(new URL('../build/tools/maps.cjs',import.meta
 const cube=new URL('../AeroCube/',import.meta.url);
 const code=readFileSync(new URL('MapTiles.h',cube),'utf8').split('R"MAP(')[1].split(')MAP"')[0];
 const render=vm.runInNewContext(code+'\nradarMap',{TextDecoder});
-const lat=25.4052, lon=55.5136, ranges=[1,2,5,10,20,40,80,160,250];
+const lat=25.36915, lon=55.49644, ranges=[1,2,5,10,20,40,80,160,250];
 const tiles=new Map();
 async function load(url){
   if(!tiles.has(url)){
