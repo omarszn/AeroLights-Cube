@@ -153,6 +153,46 @@ class BridgeTests(unittest.TestCase):
         sample[14] = 0
         self.assertEqual(bridge.telemetry(sample)["fuel"], -1)
 
+    def test_simbrief_ofp_becomes_route_and_wins_over_pln(self):
+        def fix(ident, lat, lon):
+            return {"ident": ident, "pos_lat": str(lat), "pos_long": str(lon)}
+        ofp = {
+            "params": {"request_id": "101"},
+            "origin": {"icao_code": "OMDB", "pos_lat": "25.25", "pos_long": "55.36"},
+            "destination": {"icao_code": "OOMS", "pos_lat": "23.59", "pos_long": "58.28"},
+            "navlog": {"fix": [fix("DESDI", 25.5, 55.4), fix("TOC", 25.6, 55.5),
+                               fix("ITLAS", 25.0, 56.5), fix("OOMS", 23.59, 58.28)]},
+        }
+        self.assertEqual([p[0] for p in flight_plan.parse_simbrief(ofp)], ["OMDB", "DESDI", "ITLAS", "OOMS"])
+        single = {**ofp, "navlog": {"fix": fix("DESDI", 25.5, 55.4)}}
+        self.assertEqual([p[0] for p in flight_plan.parse_simbrief(single)], ["OMDB", "DESDI", "OOMS"])
+
+        replies = [ofp, ValueError("Error: Unknown UserID"), ofp]
+        def fetch():
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        source = flight_plan.SimBriefSource("12345", fetch=fetch, start=False)
+        self.assertIn("userid=12345", source.url)
+        self.assertIn("username=omar", flight_plan.SimBriefSource("omar", fetch=fetch, start=False).url)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            source.refresh()
+            first = source.current()
+            source.refresh()   # a failed refresh keeps the last good plan
+            source.refresh()   # same request_id: not reloaded
+        self.assertIs(source.current(), first)
+        self.assertEqual(output.getvalue().splitlines(),
+                         ["SimBrief plan: OMDB -> OOMS (4 waypoints)",
+                          "SimBrief unavailable: Error: Unknown UserID"])
+
+        sample = list(bridge.demo_sample(0))
+        sample[10:12] = [25.3, 55.37]
+        pln = flight_plan.Tracker(flight_plan.parse_pln(PLN))
+        self.assertEqual(bridge.telemetry(sample, [first, pln])["wpt"], "DESDI")
+        self.assertEqual(bridge.telemetry(sample, [None, pln])["wpt"], "ALPHA")
+
     def test_invalid_data(self):
         sample = list(bridge.demo_sample(0))
         sample[3] = float("nan")

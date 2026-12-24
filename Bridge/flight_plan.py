@@ -1,14 +1,19 @@
-"""Flight plan (.PLN) loading and active-leg tracking for the AeroCube ND.
+"""Flight plan loading and active-leg tracking for the AeroCube ND.
 
-MSFS does not publish the full flight plan through SimConnect variables, so the
-bridge reads the newest .PLN file (MSFS, Little Navmap and SimBrief all write
-this format) and works out the active leg from the aircraft position.
+MSFS does not publish the full flight plan through SimConnect variables (only
+the current GPS leg), so the bridge fetches the latest SimBrief OFP, or reads
+the newest .PLN file, and works out the active leg from the aircraft position.
 """
 
+import json
 import math
 import os
 import re
+import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -40,12 +45,39 @@ def parse_pln(data):
         position = wp.findtext("WorldPosition") or ""
         lat_text, _, rest = position.partition(",")
         lon_text = rest.partition(",")[0]
-        ident = (wp.findtext("ICAO/ICAOIdent") or wp.get("id") or "WPT").strip().upper()
-        point = ("".join(c for c in ident if c.isalnum())[:6] or "WPT", _angle(lat_text), _angle(lon_text))
+        ident = wp.findtext("ICAO/ICAOIdent") or wp.get("id") or "WPT"
+        point = (_ident(ident), _angle(lat_text), _angle(lon_text))
         if not route or route[-1] != point:
             route.append(point)
     if len(route) < 2:
         raise ValueError("Flight plan has fewer than two waypoints")
+    return route
+
+
+def _ident(text):
+    return "".join(c for c in str(text).upper() if c.isalnum())[:6] or "WPT"
+
+
+def parse_simbrief(ofp):
+    """[(ident, lat, lon), ...] from a SimBrief OFP (xml.fetcher.php?json=1).
+
+    The navlog starts after the origin and ends at the destination; top of
+    climb and descent are pseudo fixes and are left out.
+    """
+    fixes = (ofp.get("navlog") or {}).get("fix") or []
+    if isinstance(fixes, dict):  # a single fix is not wrapped in a list
+        fixes = [fixes]
+    route = []
+    origin, destination = ofp.get("origin") or {}, ofp.get("destination") or {}
+    for place in (origin, *fixes, destination):
+        ident = place.get("ident") or place.get("icao_code")
+        if not ident or ident in ("TOC", "TOD"):
+            continue
+        point = (_ident(ident), float(place["pos_lat"]), float(place["pos_long"]))
+        if not route or route[-1][0] != point[0]:
+            route.append(point)
+    if len(route) < 2:
+        raise ValueError("SimBrief OFP has no route")
     return route
 
 
@@ -129,6 +161,59 @@ def route_fields(route, active, lat, lon, true_heading, magvar):
         "rt": points,
         "rn": " ".join(names),
     }
+
+
+class SimBriefSource:
+    """Latest OFP for a SimBrief username or numeric Pilot ID, refreshed in the
+    background so the 20 Hz sampling loop never waits on the network."""
+
+    URL = "https://www.simbrief.com/api/xml.fetcher.php"
+    REFRESH_SECONDS = 120
+
+    def __init__(self, user, fetch=None, start=True):
+        key = "userid" if str(user).isdigit() else "username"
+        self.url = f"{self.URL}?{urllib.parse.urlencode({key: user, 'json': 1})}"
+        self.fetch = fetch or self._download
+        self.tracker = None
+        self.request_id = None
+        self.last_error = None
+        if start:
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def _download(self):
+        try:
+            with urllib.request.urlopen(self.url, timeout=15) as reply:
+                return json.load(reply)
+        except urllib.error.HTTPError as exc:
+            # SimBrief answers bad usernames with 400 and a JSON status.
+            try:
+                status = json.load(exc)["fetch"]["status"]
+            except (ValueError, KeyError, TypeError):
+                status = f"HTTP {exc.code}"
+            raise ValueError(status) from None
+
+    def refresh(self):
+        try:
+            ofp = self.fetch()
+            request = (ofp.get("params") or {}).get("request_id")
+            if request and request == self.request_id:
+                return
+            route = parse_simbrief(ofp)
+            self.tracker, self.request_id, self.last_error = Tracker(route), request, None
+            print(f"SimBrief plan: {route[0][0]} -> {route[-1][0]} ({len(route)} waypoints)", flush=True)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            message = f"SimBrief unavailable: {exc}"
+            if message != self.last_error:
+                self.last_error = message
+                print(message, flush=True)
+
+    def _loop(self):
+        while True:
+            self.refresh()
+            time.sleep(self.REFRESH_SECONDS)
+
+    def current(self, now=None):
+        return self.tracker
 
 
 def default_plan_dirs():

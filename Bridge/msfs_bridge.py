@@ -21,6 +21,7 @@ AEROCUBE_HOST = "aerocube.local"
 LIGHTS_PORT = 4210
 CUBE_PORT = 4211
 LIGHTS_FORMAT = "aircraftlights"  # "csv" only for a different four-bit receiver
+SIMBRIEF_USER = ""  # SimBrief username or Pilot ID: the cube shows your latest OFP's route
 POLL_HZ = 20
 
 # First match wins. Keep the identifiers in sync with the AircraftLights library.
@@ -147,10 +148,13 @@ def telemetry(sample, plan=None):
         "fuel": round(min(100, max(0, 100 * fuel / capacity))) if capacity > 0 else -1,
     }
     packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
-    active = plan.update(lat, lon) if plan else None
-    if active is not None:
-        packet.update(flight_plan.route_fields(plan.route, active, lat, lon, true_heading,
-                                               true_heading - hdg))
+    # The first plan (SimBrief, then .PLN) that matches where the aircraft is.
+    for tracker in ([plan] if isinstance(plan, flight_plan.Tracker) else plan or ()):
+        active = tracker.update(lat, lon) if tracker else None
+        if active is not None:
+            packet.update(flight_plan.route_fields(tracker.route, active, lat, lon, true_heading,
+                                                   true_heading - hdg))
+            break
     return packet
 
 
@@ -297,9 +301,9 @@ def run(args, sim, sock, cube, lights):
     while True:
         now = time.monotonic()
         sample = demo_sample(now - start) if args.demo else read_sample(sim)
-        plans = getattr(args, "plans", None)
+        plans = [source.current() for source in getattr(args, "plans", ())]
         try:
-            packet = telemetry(sample, plans and plans.current()) if sample is not None else None
+            packet = telemetry(sample, plans) if sample is not None else None
         except ValueError:
             packet = None
         if packet is not None:
@@ -334,8 +338,10 @@ def parse_args(argv=None):
     parser.add_argument("--lights", action=argparse.BooleanOptionalAction, default=ENABLE_AIRCRAFT_LIGHTS)
     parser.add_argument("--aerocube", action=argparse.BooleanOptionalAction, default=ENABLE_AEROCUBE)
     parser.add_argument("--lights-format", choices=("aircraftlights", "csv"), default=LIGHTS_FORMAT)
+    parser.add_argument("--simbrief", metavar="USER", default=os.getenv("SIMBRIEF_USER") or SIMBRIEF_USER,
+                        help="SimBrief username or Pilot ID: fetch the latest OFP route automatically")
     parser.add_argument("--plan", action="append", metavar="PATH",
-                        help="A .PLN file or a folder to watch for the newest .PLN (repeatable). "
+                        help="Fallback: a .PLN file or a folder to watch for the newest .PLN (repeatable). "
                              "Default: Documents, Downloads and Documents\\Little Navmap")
     parser.add_argument("--demo", action="store_true", help="Send synthetic data to enabled devices")
     parser.add_argument("--debug", "-d", action="store_true")
@@ -351,8 +357,14 @@ def main():
     global _streamed
     args = parse_args()
     places = args.plan or flight_plan.default_plan_dirs()
-    args.plans = flight_plan.PlanSource(places)
-    print("Flight plans: newest .PLN in " + ", ".join(str(p) for p in places), flush=True)
+    args.plans = [flight_plan.PlanSource(places)]
+    if args.simbrief:
+        args.plans.insert(0, flight_plan.SimBriefSource(args.simbrief))
+        print(f"Flight plan: latest SimBrief OFP for {args.simbrief}, "
+              "else the newest .PLN file", flush=True)
+    else:
+        print("Flight plan: newest .PLN in " + ", ".join(str(p) for p in places) +
+              " (set SIMBRIEF_USER to fetch SimBrief plans automatically)", flush=True)
     cube = Destination(args.cube, CUBE_PORT) if args.aerocube else None
     lights = Destination(args.lights_host, LIGHTS_PORT) if args.lights else None
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
