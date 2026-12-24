@@ -47,7 +47,7 @@ struct Settings {
   int navRange = NavScale::defaultNm;
   bool autoSwitch = true;
   uint32_t timeout = 30;
-  float lat = 25.4052f, lon = 55.5136f, tz = 4;
+  float lat = 25.36915f, lon = 55.49644f, tz = 4;
   int radius = 40;
   char icao[5] = "OMSJ";
   char lights[65] = "aircraftlights.local";

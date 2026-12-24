@@ -204,6 +204,7 @@ void receiveMap() {
   mapReceived=size_t(offset)+1000;
   if (mapReceived==Atlas::bytes) {
     mapPixels=customMap;
+    persistCustomMap(customMap);
     dirty=true;
   }
   reply();

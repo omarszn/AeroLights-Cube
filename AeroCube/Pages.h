@@ -283,7 +283,7 @@ function selection(){
  $('apply').disabled=changing||d.installing||(d.app===selected&&d.startup===selected);
  put('apply',selected!==d.app?'Show on cube':d.startup!==selected?'Make startup app':'On cube');
  if(d.map)put('mapInfo','');
- if(selected===2&&!d.map&&!d.busy&&attemptedMap!==d.generation)loadMap(d);
+ if(!d.map&&!d.busy&&attemptedMap!==d.generation)loadMap(d);
  drawExample();
 }
 async function loadMap(d){

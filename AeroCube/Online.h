@@ -140,7 +140,7 @@ String fetchFr24(const Settings &s) {
   const float w = s.lon - dlon, e = s.lon + dlon;
   String url = String("https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds=") +
                String(n,4) + "," + String(so,4) + "," + String(w,4) + "," + String(e,4) +
-               "&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=0&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0";
+               "&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=0&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0&limit=120";
   Request r;
   if (!r.get(url)) return r.error();
   BodyReader stream(r.http.getStream());
