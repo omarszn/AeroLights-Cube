@@ -168,6 +168,13 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <div class="row"><span class="muted">Startup app</span><span id="startup">—</span></div>
 <div class="row"><span class="muted">Time sync</span><span id="ntp">—</span></div>
 <small>Firmware installation, recovery and Wi-Fi reset require admin and the device key shown at startup.</small>
+<hr><h2>Screen cleaner</h2>
+<small>Clears faint ghosting (image retention) from long-running static screens by filling the display with solid colour, without any text. Tap the top of the cube to stop early.</small>
+<div class="pair"><label>Mode<select id="cleanMode"><option value="0">Color cycle (white → red → green → blue)</option><option value="1">Solid white</option></select></label>
+<label>Duration<select id="cleanMinutes"><option value="15">15 min</option><option value="30">30 min</option><option value="0">Continuous (until stopped)</option></select></label></div>
+<label>Brightness<select id="cleanLevel"><option value="30">30%</option><option value="50" selected>50% (recommended)</option><option value="60">60%</option><option value="80">80%</option><option value="100">100%</option></select></label>
+<div class="pair"><button class="primary" id="cleanStart" disabled>Start cleaner</button><button id="cleanStop" disabled>Stop cleaner</button></div>
+<output id="cleanState" aria-live="polite"></output>
 <hr><h2>Admin password</h2>
 <form id="passwordForm" class="stack">
 <small>Signs you in here, protects the setup hotspot and Arduino IDE uploads. It is saved on the cube and survives restarts and updates.</small>
@@ -274,7 +281,22 @@ function drawExample(){
   }
  }
  put('mode',updating?'Updating':'Example preview');
- put('screenInfo',updating?device.message:`Example only · On cube: ${names[d.app||3]}`);
+ put('screenInfo',updating?device.message:`Example only · On cube: ${d.cleaner&&d.cleaner.active?'Screen cleaner':names[d.app||3]}`);
+}
+let cleanEnds=0,cleanNote='';
+function cleanerView(){
+ const c=device&&device.cleaner;if(!c)return;
+ $('cleanStart').disabled=Boolean(c.active||device.installing);$('cleanStop').disabled=!c.active;
+ if(!c.active){put('cleanState',cleanNote);return}
+ const left=c.remaining<0?-1:Math.max(0,Math.ceil((cleanEnds-Date.now())/1000));
+ if(left===0)nextStatus=0;
+ put('cleanState',`${c.mode?'Solid white':'Color cycle'} at ${c.brightness}% · `+
+  (left<0?'continuous, stop when done':`${pad(Math.floor(left/60))}:${pad(left%60)} remaining`));
+}
+async function cleaner(path,body){
+ $('cleanStart').disabled=$('cleanStop').disabled=true;
+ try{cleanNote=(await api(path,body)).message;await refreshStatus()}catch(e){cleanNote=e.message}
+ cleanerView();
 }
 function selection(){
  const d=device;
@@ -330,7 +352,8 @@ async function refreshStatus(){
  $('install').disabled=d.busy||!d.available;$('check').disabled=$('reset').disabled=d.busy;
  if(updating&&!d.busy&&d.progress===100){setTimeout(()=>location.reload(),9000);return}
  updating=d.installing;
- selection();
+ if(d.cleaner&&d.cleaner.remaining>0)cleanEnds=Date.now()+d.cleaner.remaining*1000;
+ selection();cleanerView();
 }
 let nextStatus=0;
 async function poll(){
@@ -338,7 +361,7 @@ async function poll(){
  try{
   if(!device||Date.now()>=nextStatus||updating){
    await refreshStatus();nextStatus=Date.now()+(updating||device.busy?1200:5000);
-  }else drawExample();
+  }else{drawExample();cleanerView()}
  }catch(e){
   put('link','Reconnecting…');$('link').classList.remove('on');put('mode','Paused');put('screenInfo',e.message);
   if(updating){setTimeout(()=>location.reload(),12000);return}
@@ -363,6 +386,8 @@ $('settings').onsubmit=async e=>{
  e.preventDefault();const body=new FormData(e.target);body.set('auto',$('auto').checked?'1':'0');
  try{await api('/settings',body);await refreshStatus();put('saved','Settings saved');companion($('lights').value)}catch(err){put('saved',err.message)}
 };
+$('cleanStart').onclick=()=>cleaner('/cleaner/start',{mode:$('cleanMode').value,minutes:$('cleanMinutes').value,brightness:$('cleanLevel').value});
+$('cleanStop').onclick=()=>cleaner('/cleaner/stop',{});
 $('passwordForm').onsubmit=async e=>{
  e.preventDefault();
  const current=$('pwCurrent').value,next=$('pwNew').value;

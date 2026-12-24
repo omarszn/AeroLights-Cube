@@ -500,5 +500,6 @@ void paintScreen(uint8_t app) {
   }
 }
 void drawApp() {
+  if (cleaning()) return paintCleaner();
   compose([] { paintScreen(activeApp); });
 }

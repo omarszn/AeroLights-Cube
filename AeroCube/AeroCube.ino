@@ -143,6 +143,7 @@ void setBacklight(int percent) {
   int duty = (percent * 255 + 50) / 100;
   ledcWrite(BACKLIGHT_PIN, BACKLIGHT_ACTIVE_LOW ? 255 - duty : duty);
 }
+#include "ScreenCleaner.h"
 
 void loadSettings() {
   prefs.begin("aerocube", false);
@@ -197,6 +198,11 @@ void processTouch(uint32_t value, uint32_t now) {
   bool wasPressed=button.pressed;
   auto event=button.sample(value,now,cfg.sensitivity);
   if (!wasPressed && button.pressed) pressedApp=activeApp;
+  if (cleaning()) {
+    // Any deliberate touch ends cleaning; it never zooms or switches apps.
+    if (event!=TouchInput::None) stopCleaner();
+    return;
+  }
   if (event==TouchInput::Hold) chooseApp(activeApp%3+1);
   else if (event==TouchInput::Tap && pressedApp==activeApp) {
     if (activeApp==RADAR) setRange(cfg.radius==1 ? 250 : zoomRange(true));
@@ -294,7 +300,7 @@ void renderTask(void *) {
       FrameGuard guard;
       if (!displayPaused()) drawApp();
     }
-    const uint32_t period = activeApp==RADAR ? 50 : activeApp==ND ? 50 : 100;
+    const uint32_t period = cleaning() ? 200 : activeApp==RADAR ? 50 : activeApp==ND ? 50 : 100;
     const uint32_t spent = millis()-started;
     delay(spent+RENDER_IDLE_MS < period ? period-spent : RENDER_IDLE_MS);
   }
@@ -433,6 +439,7 @@ void loop() {
   if (setupMode || rebooting) return;
   if (!updateBusy()) ArduinoOTA.handle();
   if (ideBusy || webBusy || rebooting) return;
+  serviceCleaner();
   serviceWorker();
   if (rebooting || installing()) return;
   if (touchReady) handleTouch();

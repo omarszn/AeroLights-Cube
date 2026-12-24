@@ -61,14 +61,24 @@ ui.screen.getContext = () => ({
   fill:noop, stroke:noop, fillRect:()=>{draws++;}, strokeRect:noop,
   setLineDash:noop, fillText:noop,
 });
-const state = {app:3,startup:3,brightness:75,radius:40,navRange:40,map:true,live:false,targets:2,radarColor:0,mapDim:false,clockTheme:0,tz:4,icao:'OMSJ'};
-const posts = [], passwords = [];
+const state = {app:3,startup:3,brightness:75,radius:40,navRange:40,map:true,live:false,targets:2,radarColor:0,mapDim:false,clockTheme:0,tz:4,icao:'OMSJ',
+  cleaner:{active:false,mode:0,brightness:50,remaining:0}};
+const posts = [], passwords = [], cleans = [];
 const dashboard = vm.createContext({
   document:{getElementById:id=>ui[id]}, URLSearchParams,
   setTimeout:fn=>{nextPoll=fn;},
   fetch:async (path,options)=>{
     assert.notEqual(path.slice(0,7),'/screen','Dashboard must not stream frames from the cube');
-    if(path==='/status')return {ok:true,json:async()=>({...state})};
+    if(path==='/status')return {ok:true,json:async()=>({...state,cleaner:{...state.cleaner}})};
+    if(path.startsWith('/cleaner/')){
+      assert.equal(options.headers['X-AeroCube'],'1');
+      const body=Object.fromEntries(options.body);
+      cleans.push([path,body]);
+      state.cleaner=path==='/cleaner/start'
+        ? {active:true,mode:Number(body.mode),brightness:Number(body.brightness),remaining:Number(body.minutes)*60||-1}
+        : {...state.cleaner,active:false,remaining:0};
+      return {ok:true,json:async()=>({message:path==='/cleaner/start'?'Screen cleaner running':'Screen cleaner stopped'})};
+    }
     if(path==='/password'){
       assert.equal(options.headers['X-AeroCube'],'1');
       const body=Object.fromEntries(options.body);
@@ -118,6 +128,25 @@ assert.equal(state.radius,40);
 assert.equal(state.app,2);
 await ui.out.onclick();
 assert.deepEqual(posts.slice(-2),[{navZoom:'in'},{navZoom:'out'}]);
+
+// Screen cleaner: defaults to 15 minutes at 50%, shows a countdown, stops on request.
+assert.equal(ui.cleanStart.disabled,false);
+assert.equal(ui.cleanStop.disabled,true);
+ui.cleanMode.value='0';ui.cleanMinutes.value='15';ui.cleanLevel.value='50';
+await ui.cleanStart.onclick();
+assert.deepEqual(cleans.at(-1),['/cleaner/start',{mode:'0',minutes:'15',brightness:'50'}]);
+assert.equal(ui.cleanStart.disabled,true);
+assert.equal(ui.cleanStop.disabled,false);
+assert.match(ui.cleanState.textContent,/^Color cycle at 50% · 1[45]:\d\d remaining$/);
+assert.match(ui.screenInfo.textContent,/On cube: Screen cleaner/);
+ui.cleanMode.value='1';ui.cleanMinutes.value='0';
+await ui.cleanStart.onclick();
+assert.equal(ui.cleanState.textContent,'Solid white at 50% · continuous, stop when done');
+await ui.cleanStop.onclick();
+assert.deepEqual(cleans.at(-1),['/cleaner/stop',{}]);
+assert.equal(ui.cleanStop.disabled,true);
+assert.equal(ui.cleanStart.disabled,false);
+assert.equal(ui.cleanState.textContent,'Screen cleaner stopped');
 
 // Admin password form: validated in the page, then sent once with the old key.
 const submitPassword=async(current,next,repeat)=>{

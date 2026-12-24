@@ -169,6 +169,11 @@ void sendStatus() {
   d["installing"] = installing();
   d["progress"] = progress.load();
   d["message"] = updateMessage;
+  JsonObject clean = d["cleaner"].to<JsonObject>();
+  clean["active"] = cleaning();
+  clean["mode"] = cleaner.mode;
+  clean["brightness"] = cleaner.brightness;
+  clean["remaining"] = cleaning() ? cleanerRemaining() : 0;
   jsonReply(d);
 }
 bool numberArg(const char *name, double lo, double hi, double &value, bool integer=false) {
@@ -234,7 +239,7 @@ void saveControls() {
     prefs.putUChar("sensitivity",cfg.sensitivity);
   } else if (numberArg("brightness",1,100,value,true)) {
     cfg.brightness = value;
-    setBacklight(cfg.brightness);
+    if (!cleaning()) setBacklight(cfg.brightness);  // otherwise applied when cleaning ends
     prefs.putUChar("brightness",cfg.brightness);
   } else return reject("Invalid control");
   reply();
@@ -256,6 +261,21 @@ void changePassword() {
   deviceKey = next;
   ArduinoOTA.setPassword(deviceKey.c_str());
   reply("Password changed. Sign in again with the new password.");
+}
+void startCleaning() {
+  if (!editable()) return;
+  if (!displayReady) return reject("Display unavailable",503);
+  double mode, minutes, level;
+  if (!numberArg("mode",0,1,mode,true) || !numberArg("minutes",0,30,minutes,true) ||
+      !numberArg("brightness",10,100,level,true) || !CleanerPlan::valid(mode,minutes,level))
+    return reject("Choose a mode, 15 min, 30 min or continuous, and 10–100% brightness");
+  startCleaner(mode,minutes,level);
+  reply(minutes ? "Screen cleaner running" : "Screen cleaner running until stopped");
+}
+void stopCleaning() {
+  if (!authorized()) return;
+  stopCleaner();
+  reply("Screen cleaner stopped");
 }
 void saveSettings() {
   if (!editable()) return;
@@ -483,6 +503,8 @@ void dashboardRoutes() {
   server.on("/control",HTTP_POST,saveControls);
   server.on("/settings",HTTP_POST,saveSettings);
   server.on("/password",HTTP_POST,changePassword);
+  server.on("/cleaner/start",HTTP_POST,startCleaning);
+  server.on("/cleaner/stop",HTTP_POST,stopCleaning);
   server.on("/reset",HTTP_POST,[](){
     if (!editable()) return;
     prefs.remove("wifi_ssid");
