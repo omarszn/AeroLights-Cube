@@ -1,6 +1,7 @@
 """Validate the channel and optionally verify or package both Arduino images."""
 
 import argparse
+import gzip
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -64,6 +65,13 @@ def main():
         sketch = (path / f"{board}.ino").read_text(encoding="utf-8")
         require("#include <AeroLightsOTA.h>" in sketch, f"{board} not using the shared updater")
         require(f'"{hostname}"' in sketch and f"UDP_PORT = {port};" in sketch, f"{board} LAN settings changed")
+        if board == "AircraftLights":
+            pages = (path / "WebPages.h").read_text(encoding="utf-8")
+            for name in ("setup", "index", "update"):
+                body = re.search(rf"{name.upper()}_HTML_GZ\[\] PROGMEM = \{{(.*?)\}};", pages, re.S)[1]
+                served = gzip.decompress(bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", body)))
+                require(served == (path / "web" / f"{name}.html").read_bytes(),
+                        "WebPages.h is stale: run py tools\\make_light_pages.py")
         for source in [*path.glob("*.ino"), *path.glob("*.h")]:
             text = source.read_text(encoding="utf-8")
             require(not any(old in text for old in ("AircraftLights-MSFS24", "AeroCube-MSFS24",
@@ -78,6 +86,8 @@ def main():
             image = source.read_bytes()
             if board == "AeroCube":
                 require(len(image) <= 0x220000, f"{filename}: exceeds SmallTV Pro's 2,228,224-byte OTA slot")
+            else:
+                require(len(image) <= 0x140000, f"{filename}: exceeds the installed boards' 1,310,720-byte OTA slot")
             require(len(image) >= 36 and image[0] == 0xE9 and 1 <= image[1] <= 16 and
                     struct.unpack_from("<I", image, 32)[0] == 0xABCD5432,
                     f"{filename}: not an ESP application")
