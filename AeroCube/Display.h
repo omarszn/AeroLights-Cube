@@ -74,9 +74,43 @@ String localClock() {
   snprintf(hm,sizeof(hm),"%02d:%02d",t.tm_hour,t.tm_min);
   return hm;
 }
+// Flight plan legs inside the zoom area: the active leg magenta, later legs
+// white, each fix with a small diamond and its name. Kept above the bottom strip.
+void drawRoute(const Flight &data) {
+  const float scale = float(NavScale::arcRadius) / cfg.navRange / 10;  // pixels per 0.1 NM
+  auto px = [&](int i) { return 120 + data.routeX[i]*scale; };
+  auto py = [&](int i) { return 180 - data.routeY[i]*scale; };
+  for (int i = 0; i+1 < data.routeCount; ++i) {
+    float ax=px(i), ay=py(i), bx=px(i+1), by=py(i+1);
+    if (!NavScale::clip(ax,ay,bx,by,0,0,239,200)) continue;
+    const uint16_t ink = i == 0 ? PINK : WHITE;
+    const int ox = fabsf(bx-ax) < fabsf(by-ay), oy = !ox;  // two pixels wide
+    gfx.drawLine(lroundf(ax),lroundf(ay),lroundf(bx),lroundf(by),ink);
+    gfx.drawLine(lroundf(ax)+ox,lroundf(ay)+oy,lroundf(bx)+ox,lroundf(by)+oy,ink);
+  }
+  int boxes[Flight::maxRoute][4], drawn = 0;  // name boxes, so close fixes never overprint
+  for (int i = 1; i < data.routeCount; ++i) {
+    const float x=px(i), y=py(i);
+    if (x < 4 || x > 235 || y < 4 || y > 196) continue;
+    const int cx=lroundf(x), cy=lroundf(y);
+    const uint16_t ink = i == 1 ? PINK : WHITE;
+    gfx.drawLine(cx,cy-5,cx+5,cy,ink); gfx.drawLine(cx+5,cy,cx,cy+5,ink);
+    gfx.drawLine(cx,cy+5,cx-5,cy,ink); gfx.drawLine(cx-5,cy,cx,cy-5,ink);
+    const bool left = cx > 180;
+    const int w = 8*strlen(data.routeName[i])+1, l = left ? cx-8-w : cx+8, t = cy-8;
+    bool clear = true;
+    for (int b = 0; b < drawn; ++b)
+      if (l < boxes[b][2] && boxes[b][0] < l+w && t < boxes[b][3] && boxes[b][1] < t+16) clear = false;
+    if (!clear) continue;
+    boxes[drawn][0]=l; boxes[drawn][1]=t; boxes[drawn][2]=l+w; boxes[drawn][3]=t+16; ++drawn;
+    text(data.routeName[i],l,t,ink);
+  }
+}
+
 void drawND(const Flight &data, bool on) {
   constexpr int outer=NavScale::arcRadius;
   bool route = on && data.waypoint[0];
+  const bool plan = on && data.routeCount >= 2;
   float hdg = on ? data.heading : 0;
   for (int a = -90; a < 90; ++a) {
     for (int r : {outer/2, outer})
@@ -92,7 +126,8 @@ void drawND(const Flight &data, bool on) {
       gfx.drawLine(arcX(bug,outer), arcY(bug,outer), arcX(edge,outer+7), arcY(edge,outer+7), CYAN);
       spoke(edge, outer-4, outer+7, CYAN);
     }
-    if (route) {
+    if (plan) drawRoute(data);
+    else if (route) {
       float a = remainderf(data.track - hdg, 360);
       // The bridge supplies distance and desired track, not a geographic
       // waypoint bearing. Show remaining leg length along the DTK line.
@@ -113,9 +148,7 @@ void drawND(const Flight &data, bool on) {
       if (fabsf(a) > 60) continue;
       spoke(a, outer-(b%30 ? 7 : 11), outer, WHITE);
       if (b % 30 == 0) {
-        int x=arcX(a,outer-24),y=arcY(a,outer-24);
-        gfx.fillRect(x-12,y-8,24,16,TFT_BLACK);
-        label(String(b / 10),x,y,WHITE,MC_DATUM);
+        label(String(b / 10),arcX(a,outer-24),arcY(a,outer-24),WHITE,MC_DATUM);
       }
     }
   }
@@ -124,18 +157,20 @@ void drawND(const Flight &data, bool on) {
   gfx.drawRect(93,11,54,29,WHITE);
   center(on ? bearing(hdg) : String("---"),25,WHITE,4);
   gfx.fillTriangle(116,40,124,40,120,46,WHITE);
-  label("HDG"+(on ? bearing(data.selected) : String("---")),228,13,CYAN,TR_DATUM);
+  // Fuel on board as a share of total tank capacity; amber below 15%.
+  const bool fuel = on && data.fuel >= 0;
+  const String percent = fuel ? String(data.fuel)+"%" : String("---");
+  label(percent,228,13,fuel && data.fuel < 15 ? AMBER : WHITE,TR_DATUM);
+  text("FUEL",224-Instrument::width(percent),12,CYAN,2,TR_DATUM);
   label(String(cfg.navRange)+" NM",228,33,GREEN,TR_DATUM);
   if (route) {
+    // Next waypoint and the distance remaining to it.
     String waypoint=data.waypoint;
-    gfx.fillRect(9,112,96,39,TFT_BLACK);
     if (waypoint.length()>7) text(waypoint,12,113,PINK);
     else label(waypoint,12,114,PINK);
     label(String(data.distance,data.distance<100?1:0)+"NM",12,134,WHITE);
   }
   label(cfg.navRange==5 ? String("2.5") : String(cfg.navRange/2),202,134,GREEN,MC_DATUM);
-  gfx.fillRect(0,155,92,46,TFT_BLACK);
-  gfx.fillRect(140,155,100,46,TFT_BLACK);
   label("GS KT",12,157,CYAN);
   text(on ? String(data.speed) : String("---"),12,173,WHITE,4);
   label("ALT FT",228,157,CYAN,TR_DATUM);
@@ -144,7 +179,6 @@ void drawND(const Flight &data, bool on) {
   gfx.fillTriangle(120,164,117,193,123,193,WHITE);
   gfx.fillTriangle(120,175,103,185,137,185,WHITE);
   gfx.fillTriangle(120,188,113,194,127,194,WHITE);
-  gfx.fillRect(0,201,240,39,TFT_BLACK);
   // Local time bottom left; beacon and strobe indicators on the right.
   label(localClock(),12,208,WHITE);
   const char *labels[] = {"BCN","STRB"};

@@ -104,7 +104,10 @@ py Bridge\msfs_bridge.py --debug
 - `aircraftlights.local:4210`: `NAV=1 BCN=0 STR=1 ACFT=b737` retains the
   existing switch parser and aircraft-specific blink patterns.
 - `aerocube.local:4211`: JSON with `hdg`, `sel`, `dtk` (degrees), `wpt`,
-  `dist` (NM), `gs` (kt), `alt` (ft), `nav`, `beacon`, `strobe` and `taxi`.
+  `dist` (NM), `gs` (kt), `alt` (ft), `fuel` (% of capacity, -1 unknown),
+  `nav`, `beacon`, `strobe` and `taxi`. With a flight plan, `rt` lists the
+  route from the active leg's origin as heading-up x, y pairs in tenths of a
+  NM and `rn` the matching fix names. Datagrams stay under 512 bytes.
   The lights rig has no physical taxi channel. `--lights-format csv` is
   only for alternative receivers expecting four numeric bits.
 
@@ -118,6 +121,9 @@ py Bridge\msfs_bridge.py --lights-host 192.168.0.101 --cube-host 192.168.0.102
 
 `--no-aerocube` sends lights only; `--no-lights` sends cube only. Permanent
 defaults are `ENABLE_AIRCRAFT_LIGHTS` and `ENABLE_AEROCUBE` in the script.
+The full route on the cube comes from the newest `.PLN` flight plan in
+Documents, Downloads or Documents\Little Navmap. Point it elsewhere with
+`--plan PATH` (a file or folder, repeatable).
 `--demo` sends synthetic telemetry to the enabled devices without MSFS.
 Use `--demo --no-lights` if you don't want physical lights to flash.
 

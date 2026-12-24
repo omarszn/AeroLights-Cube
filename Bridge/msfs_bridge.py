@@ -11,6 +11,8 @@ import threading
 import time
 from contextlib import contextmanager
 
+import flight_plan
+
 
 ENABLE_AIRCRAFT_LIGHTS = True
 ENABLE_AEROCUBE = True
@@ -70,11 +72,20 @@ FIELDS = (
     ("LIGHT_BEACON", "Bool", FLOAT64),
     ("LIGHT_STROBE", "Bool", FLOAT64),
     ("LIGHT_TAXI", "Bool", FLOAT64),
+    ("PLANE_LATITUDE", "Degrees", FLOAT64),
+    ("PLANE_LONGITUDE", "Degrees", FLOAT64),
+    ("PLANE_HEADING_DEGREES_TRUE", "Degrees", FLOAT64),
+    ("FUEL_TOTAL_QUANTITY", "Gallons", FLOAT64),
+    ("FUEL_TOTAL_CAPACITY", "Gallons", FLOAT64),
     ("GPS_WP_NEXT_ID", None, STRING64),
     ("TITLE", None, STRING256),
     ("ATC_TYPE", None, STRING64),
     ("ATC_MODEL", None, STRING64),
 )
+NUMBERS = 15                     # leading FLOAT64 fields
+WAYPOINT = 15                    # GPS_WP_NEXT_ID
+IDENTITY = slice(16, 19)         # TITLE, ATC_TYPE, ATC_MODEL
+PACKET_LIMIT = 508               # the cube drops datagrams of 512 bytes or more
 FORMATS = {FLOAT64: "d", STRING64: "64s", STRING256: "256s"}
 SAMPLE = struct.Struct("<" + "".join(FORMATS[kind] for _, _, kind in FIELDS))
 DATA_HEADER = struct.Struct("<10I")
@@ -118,25 +129,37 @@ def preset_for(identity):
     return "boeing"
 
 
-def telemetry(sample):
+def telemetry(sample, plan=None):
+    """Cube packet. With a matching flight plan, the next waypoint, its distance,
+    the DTK and the visible route come from the plan instead of the sim's GPS."""
     hdg, selected, track, meters, speed, altitude = sample[:6]
-    if not all(math.isfinite(n) for n in sample[:10]):
+    lat, lon, true_heading, fuel, capacity = sample[10:NUMBERS]
+    if not all(math.isfinite(n) for n in sample[:NUMBERS]):
         raise ValueError("Non-finite simulator value")
     packet = {
         "hdg": round(hdg % 360, 2) % 360,
         "sel": round(selected % 360, 2) % 360,
         "dtk": round(track % 360, 2) % 360,
-        "wpt": "".join(c for c in text(sample[10]) if c.isprintable())[:10],
+        "wpt": "".join(c for c in text(sample[WAYPOINT]) if c.isprintable())[:10],
         "dist": round(max(0, meters) / 1852, 2),
         "gs": max(0, round(speed)),
         "alt": round(altitude),
+        "fuel": round(min(100, max(0, 100 * fuel / capacity))) if capacity > 0 else -1,
     }
     packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
+    active = plan.update(lat, lon) if plan else None
+    if active is not None:
+        packet.update(flight_plan.route_fields(plan.route, active, lat, lon, true_heading,
+                                               true_heading - hdg))
     return packet
 
 
 def encode(packet, preset, light_format):
     cube = json.dumps(packet, separators=(",", ":"), allow_nan=False).encode("ascii")
+    while len(cube) > PACKET_LIMIT and len(packet.get("rt", ())) > 4:
+        # Drop the farthest route point rather than the whole datagram.
+        packet = {**packet, "rt": packet["rt"][:-2], "rn": packet["rn"].rsplit(" ", 1)[0]}
+        cube = json.dumps(packet, separators=(",", ":"), allow_nan=False).encode("ascii")
     if light_format == "csv":
         lights = ",".join(str(packet[key]) for key in LIGHT_KEYS)
     else:
@@ -195,8 +218,10 @@ def read_sample(sim):
 
 
 def demo_sample(t):
-    return ((226 + t * 4) % 360, 245, 233, 1852 * (18 - (t / 20) % 18),
+    heading = (226 + t * 4) % 360
+    return (heading, 245, 233, 1852 * (18 - (t / 20) % 18),
             265, 12400, 1, 1, int(t / 3) % 2, int(t / 7) % 2,
+            25.25, 55.36, (heading + 2) % 360, 3000 - t % 3000, 4000,
             b"OMDB", b"Boeing 737", b"", b"")
 
 
@@ -272,8 +297,9 @@ def run(args, sim, sock, cube, lights):
     while True:
         now = time.monotonic()
         sample = demo_sample(now - start) if args.demo else read_sample(sim)
+        plans = getattr(args, "plans", None)
         try:
-            packet = telemetry(sample) if sample is not None else None
+            packet = telemetry(sample, plans and plans.current()) if sample is not None else None
         except ValueError:
             packet = None
         if packet is not None:
@@ -281,10 +307,10 @@ def run(args, sim, sock, cube, lights):
             if sim is not None:
                 _streamed = True
                 announce("MSFS connected - sending flight data")
-            if last_identity != sample[11:]:
-                last_identity = sample[11:]
+            if last_identity != sample[IDENTITY]:
+                last_identity = sample[IDENTITY]
                 preset = preset_for(last_identity)
-                print(f"Aircraft: {text(sample[11]) or 'unknown'} -> {preset}", flush=True)
+                print(f"Aircraft: {text(last_identity[0]) or 'unknown'} -> {preset}", flush=True)
             payloads = encode(packet, preset, args.lights_format)
             dispatch(sock, cube, lights, payloads)
             bits = tuple(packet[k] for k in LIGHT_KEYS)
@@ -308,6 +334,9 @@ def parse_args(argv=None):
     parser.add_argument("--lights", action=argparse.BooleanOptionalAction, default=ENABLE_AIRCRAFT_LIGHTS)
     parser.add_argument("--aerocube", action=argparse.BooleanOptionalAction, default=ENABLE_AEROCUBE)
     parser.add_argument("--lights-format", choices=("aircraftlights", "csv"), default=LIGHTS_FORMAT)
+    parser.add_argument("--plan", action="append", metavar="PATH",
+                        help="A .PLN file or a folder to watch for the newest .PLN (repeatable). "
+                             "Default: Documents, Downloads and Documents\\Little Navmap")
     parser.add_argument("--demo", action="store_true", help="Send synthetic data to enabled devices")
     parser.add_argument("--debug", "-d", action="store_true")
     args = parser.parse_args(argv)
@@ -321,6 +350,9 @@ def parse_args(argv=None):
 def main():
     global _streamed
     args = parse_args()
+    places = args.plan or flight_plan.default_plan_dirs()
+    args.plans = flight_plan.PlanSource(places)
+    print("Flight plans: newest .PLN in " + ", ".join(str(p) for p in places), flush=True)
     cube = Destination(args.cube, CUBE_PORT) if args.aerocube else None
     lights = Destination(args.lights_host, LIGHTS_PORT) if args.lights else None
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
