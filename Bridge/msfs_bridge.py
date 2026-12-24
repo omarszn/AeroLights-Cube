@@ -356,15 +356,14 @@ def parse_args(argv=None):
 def main():
     global _streamed
     args = parse_args()
-    places = args.plan or flight_plan.default_plan_dirs()
-    args.plans = [flight_plan.PlanSource(places)]
+    # In order of preference; the first plan that matches the aircraft's position is shown.
+    args.plans = [flight_plan.PlanSource(flight_plan.msfs_flight_files(), parse=flight_plan.parse_flt)]
     if args.simbrief:
-        args.plans.insert(0, flight_plan.SimBriefSource(args.simbrief))
-        print(f"Flight plan: latest SimBrief OFP for {args.simbrief}, "
-              "else the newest .PLN file", flush=True)
-    else:
-        print("Flight plan: newest .PLN in " + ", ".join(str(p) for p in places) +
-              " (set SIMBRIEF_USER to fetch SimBrief plans automatically)", flush=True)
+        args.plans.append(flight_plan.SimBriefSource(args.simbrief))
+    args.plans.append(flight_plan.PlanSource(args.plan or flight_plan.default_plan_dirs()))
+    print("Flight plan: the flight you started in MSFS" +
+          (f", else your latest SimBrief OFP ({args.simbrief})" if args.simbrief else "") +
+          ", else the newest .PLN file", flush=True)
     cube = Destination(args.cube, CUBE_PORT) if args.aerocube else None
     lights = Destination(args.lights_host, LIGHTS_PORT) if args.lights else None
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
