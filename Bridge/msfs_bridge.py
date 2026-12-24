@@ -83,6 +83,28 @@ REQUEST_ID = DEFINITION_ID = 1
 LIGHT_KEYS = ("nav", "beacon", "strobe", "taxi")
 
 
+E_FAIL = -2147467259  # SimConnect_Open refuses with this while MSFS is not running
+WAITING = "Waiting for MSFS 2024..."
+_last_status = None
+
+
+def announce(message):
+    """Print a status line only when it changes, so retries never flood the console."""
+    global _last_status
+    if message != _last_status:
+        _last_status = message
+        print(message, flush=True)
+
+
+def failure_message(exc, linked):
+    """Console text for a refused or lost simulator link."""
+    if getattr(exc, "winerror", None) == E_FAIL:
+        return f"MSFS disconnected. {WAITING}" if linked else WAITING
+    if linked and isinstance(exc, ConnectionError):
+        return f"{exc}. {WAITING}"
+    return f"{exc} - retrying in 2s"
+
+
 def text(raw):
     return raw.split(b"\0", 1)[0].decode("ascii", errors="ignore").strip()
 
@@ -235,6 +257,8 @@ def run(args, sim, sock, cube, lights):
             packet = None
         if packet is not None:
             last_good = time.monotonic()
+            if sim is not None:
+                announce("MSFS connected - sending flight data")
             if last_identity != sample[11:]:
                 last_identity = sample[11:]
                 preset = preset_for(last_identity)
@@ -280,15 +304,17 @@ def main():
         if args.demo:
             print("DEMO: transmitting simulated data", flush=True)
             return run(args, None, sock, cube, lights)
-        print("Waiting for MSFS 2024...", flush=True)
+        announce(WAITING)
         while True:
+            linked = False
             try:
                 with simulator() as sim:
+                    linked = True
                     run(args, sim, sock, cube, lights)
             except ImportError as exc:
                 raise SystemExit("Install with: py -m pip install SimConnect==0.4.26") from exc
             except OSError as exc:
-                print(f"{exc} — retrying in 2s", flush=True)
+                announce(failure_message(exc, linked))
                 time.sleep(2)
 
 
