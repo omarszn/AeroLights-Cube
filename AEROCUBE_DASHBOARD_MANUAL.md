@@ -78,10 +78,11 @@ erase the device key or change the lights. The lights have their own IP and
   legs in white, every fix with a diamond and its name. The left side shows
   the next waypoint and the distance remaining to it; top right shows fuel on
   board as a percentage of tank capacity (amber below 15%).
-- The bridge reads the newest `.PLN` file in Documents, Downloads or
-  Documents\Little Navmap (MSFS, Little Navmap and SimBrief all export it), or
-  the files or folders you pass with `--plan`. It prints the plan it uses. A
-  plan more than 100 NM from your aircraft is ignored. Without a plan the
+- The bridge fetches your latest SimBrief OFP automatically (set
+  `SIMBRIEF_USER` in `msfs_bridge.py`), refreshing every two minutes. As a
+  fallback it reads the newest `.PLN` file in Documents, Downloads or
+  Documents\Little Navmap, or the paths you pass with `--plan`. It prints the
+  plan it uses. A plan more than 100 NM from your aircraft is ignored. Without a plan the
   screen falls back to the simulator GPS: one magenta line along the desired
   track and the GPS waypoint name (MSFS shows `ATC.` for its own ATC plan).
 - **App settings** holds the location, time, weather and simulator options.

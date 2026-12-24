@@ -121,9 +121,13 @@ py Bridge\msfs_bridge.py --lights-host 192.168.0.101 --cube-host 192.168.0.102
 
 `--no-aerocube` sends lights only; `--no-lights` sends cube only. Permanent
 defaults are `ENABLE_AIRCRAFT_LIGHTS` and `ENABLE_AEROCUBE` in the script.
-The full route on the cube comes from the newest `.PLN` flight plan in
-Documents, Downloads or Documents\Little Navmap. Point it elsewhere with
-`--plan PATH` (a file or folder, repeatable).
+MSFS only exposes the current GPS leg over SimConnect, so the full route on
+the cube comes from your latest SimBrief OFP: set `SIMBRIEF_USER` in the
+script (or pass `--simbrief USER`, username or Pilot ID). It is refreshed
+every two minutes, so generating a new OFP is all you need to do. Without
+SimBrief, or when its plan doesn't match where you are, the bridge uses the
+newest `.PLN` file in Documents, Downloads or Documents\Little Navmap
+(`--plan PATH` to point elsewhere).
 `--demo` sends synthetic telemetry to the enabled devices without MSFS.
 Use `--demo --no-lights` if you don't want physical lights to flash.
 
