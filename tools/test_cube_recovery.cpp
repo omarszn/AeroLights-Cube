@@ -38,6 +38,7 @@ static void testTouch() {
   assert(!feed(1510,12,0) && !feed(1626,10,0));
   assert(!feed(1510,8) && !feed(0,90) && !feed(1626,8));
   assert(!pad.pressed && pad.taps==2 && pad.holds==1);
+  assert(!feed(1510,7) && !feed(1626,10) && pad.taps==2); // 70 ms blip is not a tap
 
   int range=NavScale::defaultNm;
   for (int next : {20,10,5,320,160,80,40}) {

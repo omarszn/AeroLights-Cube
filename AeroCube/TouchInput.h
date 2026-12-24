@@ -8,6 +8,7 @@ public:
   enum Event { None, Tap, Hold };
   static constexpr uint32_t holdMs = 800;
   static constexpr uint32_t debounceMs = 25;
+  static constexpr uint32_t minTapMs = 100;  // shorter contacts are noise, not a finger
   float idle = 0;
   uint32_t raw = 0, recentLow = 0;
   bool pressed = false;
@@ -51,6 +52,7 @@ public:
         held = false;
       } else if (!held) {
         if (changed-downAt >= holdMs) { ++holds; return Hold; }
+        if (changed-downAt < minTapMs) return None;
         ++taps;
         return Tap;
       }
