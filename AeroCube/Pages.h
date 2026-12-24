@@ -237,7 +237,9 @@ function drawExample(){
   for(let a=-60;a<=60;a+=10){const r=(a-90)*Math.PI/180;ctx.strokeStyle='#9fb4c7';ctx.beginPath();ctx.moveTo(120+Math.cos(r)*122,178+Math.sin(r)*122);ctx.lineTo(120+Math.cos(r)*128,178+Math.sin(r)*128);ctx.stroke()}
   txt('21',74,72,'#fff',13,'center');txt('24',152,66,'#fff',13,'center');txt('HDG 226',120,42,'#00dcff',12,'center');
   ctx.strokeStyle='#ff4fd8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(120,178);ctx.lineTo(98,96);ctx.stroke();
-  plane(120,178,0,1.5,'#fff');txt(`${rng}NM`,226,222,'#00dcff',13,'right');txt(String(rng/2),156,144,'#7b8a97',11);
+  plane(120,178,0,1.5,'#fff');txt(String(rng/2),156,144,'#7b8a97',11);
+  txt(hm,12,216,'#fff',14);ctx.strokeStyle='#2c3b47';ctx.lineWidth=1;ctx.strokeRect(121,204,51,23);ctx.strokeRect(177,204,51,23);
+  txt('BCN',146,216,'#6c8294',12,'center');txt('STRB',202,216,'#6c8294',12,'center');
  }else{
   const th=Number($('clockTheme').value??d.clockTheme)||0,st=d.icao||'OMSJ';
   if(th===2){

@@ -64,6 +64,16 @@ int arcY(float degrees, int radius) { return 180 - lroundf(cosf(radians(degrees)
 void spoke(float a, int inner, int outer, uint16_t color) {
   gfx.drawLine(arcX(a, inner), arcY(a, inner), arcX(a, outer), arcY(a, outer), color);
 }
+// Local 24-hour HH:MM from the frame's timestamp, "--:--" until NTP has synced.
+String localClock() {
+  if (!timeReady()) return "--:--";
+  const time_t local = frameTime+lroundf(cfg.tz*3600);
+  struct tm t;
+  gmtime_r(&local,&t);
+  char hm[6];
+  snprintf(hm,sizeof(hm),"%02d:%02d",t.tm_hour,t.tm_min);
+  return hm;
+}
 void drawND(const Flight &data, bool on) {
   constexpr int outer=NavScale::arcRadius;
   bool route = on && data.waypoint[0];
@@ -135,10 +145,12 @@ void drawND(const Flight &data, bool on) {
   gfx.fillTriangle(120,175,103,185,137,185,WHITE);
   gfx.fillTriangle(120,188,113,194,127,194,WHITE);
   gfx.fillRect(0,201,240,39,TFT_BLACK);
-  const char *labels[] = {"NAV","BCN","STRB","TAXI"};
-  for (int i = 0; i < 4; ++i) {
-    bool lit = on && data.lights[i];
-    int x=12+i*55;
+  // Local time bottom left; beacon and strobe indicators on the right.
+  label(localClock(),12,208,WHITE);
+  const char *labels[] = {"BCN","STRB"};
+  for (int i = 0; i < 2; ++i) {
+    bool lit = on && data.lights[i+1];  // flight.lights is nav, beacon, strobe, taxi
+    int x=121+i*56;
     if (lit) gfx.fillRect(x,204,51,23,GREEN);
     else gfx.drawRect(x,204,51,23,GRID);
     label(labels[i],x+25,215,lit ? TFT_BLACK : DIM,MC_DATUM);
@@ -259,16 +271,7 @@ void drawRadar() {
   gfx.drawLine(124,120,128,120,CYAN);
   gfx.drawLine(120,112,120,116,CYAN);
   gfx.drawLine(120,124,120,128,CYAN);
-  String clock = "--:--";
-  if (timeReady()) {
-    const time_t local = frameTime+lroundf(cfg.tz*3600);
-    struct tm t;
-    gmtime_r(&local,&t);
-    char hm[6];
-    snprintf(hm,sizeof(hm),"%02d:%02d",t.tm_hour,t.tm_min);
-    clock = hm;
-  }
-  dataBlock(clock,15,15,scopeInk(7));
+  dataBlock(localClock(),15,15,scopeInk(7));
   dataBlock(String(cfg.radius)+"NM",225,15,WHITE,TR_DATUM);
   if (!mapPixels) dataBlock("NO MAP",15,211,DIM);
   dataBlock(fresh ? String(radar.count)+" AC" : String("NO FEED"),225,211,fresh?scopeInk(7):AMBER,TR_DATUM);
