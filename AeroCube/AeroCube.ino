@@ -58,6 +58,12 @@ struct Flight {
   int speed, altitude;
   char waypoint[11];
   bool lights[4];
+  int8_t fuel = -1;          // percent of tank capacity, -1 when unknown
+  // Flight plan from the active leg's origin onwards, heading-up, tenths of a NM.
+  static constexpr int maxRoute = 16;
+  uint8_t routeCount = 0;
+  int16_t routeX[maxRoute], routeY[maxRoute];
+  char routeName[maxRoute][7];
 } flight{};
 constexpr const char *LIGHT_KEYS[] = {"nav", "beacon", "strobe", "taxi"};
 struct Target {
@@ -265,6 +271,23 @@ void receiveFlight() {
     next.speed = d["gs"];
     next.altitude = d["alt"];
     strlcpy(next.waypoint, d["wpt"].as<const char *>(), sizeof(next.waypoint));
+    if (validNumber(d["fuel"], 0, 100)) next.fuel = d["fuel"].as<int>();
+    // Optional route: x,y pairs plus one space-separated name per point.
+    JsonArrayConst rt = d["rt"];
+    const char *names = d["rn"] | "";
+    if (rt.size() >= 4 && rt.size() % 2 == 0 && rt.size() <= 2 * Flight::maxRoute) {
+      for (size_t i = 0; i < rt.size(); i += 2) {
+        if (!validNumber(rt[i], -32000, 32000) || !validNumber(rt[i+1], -32000, 32000)) break;
+        const int n = next.routeCount++;
+        next.routeX[n] = rt[i].as<int>();
+        next.routeY[n] = rt[i+1].as<int>();
+        while (*names == ' ') ++names;
+        size_t len = strcspn(names, " ");
+        strlcpy(next.routeName[n], names, min(len + 1, sizeof(next.routeName[n])));
+        names += len;
+      }
+      if (next.routeCount < 2) next.routeCount = 0;
+    }
     if (!live() && cfg.autoSwitch && activeApp == CLOCK_APP) {
       activeApp = ND;
       autoEntered = dirty = true;

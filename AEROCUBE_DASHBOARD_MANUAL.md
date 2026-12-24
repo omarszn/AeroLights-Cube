@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.13
+# AeroCube dashboard and recovery · v2.5.14
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -73,9 +73,17 @@ erase the device key or change the lights. The lights have their own IP and
   The two ranges are saved independently. Use **+ / −** on the selected
   preview to zoom either way without switching apps.
 - Navigation uses 5, 10, 20, 40, 80, 160 or 320 NM (default 40). The inner
-  arc is half range. The magenta line shows remaining distance along the
-  desired track, capped at the outer arc. The diamond marks the distance
-  when it fits ahead of the aircraft, not an actual GPS bearing.
+  arc is half range. With a flight plan loaded on the PC, the whole route
+  inside the zoom area is drawn heading-up: the active leg in magenta, later
+  legs in white, every fix with a diamond and its name. The left side shows
+  the next waypoint and the distance remaining to it; top right shows fuel on
+  board as a percentage of tank capacity (amber below 15%).
+- The bridge reads the newest `.PLN` file in Documents, Downloads or
+  Documents\Little Navmap (MSFS, Little Navmap and SimBrief all export it), or
+  the files or folders you pass with `--plan`. It prints the plan it uses. A
+  plan more than 100 NM from your aircraft is ignored. Without a plan the
+  screen falls back to the simulator GPS: one magenta line along the desired
+  track and the GPS waypoint name (MSFS shows `ATC.` for its own ATC plan).
 - **App settings** holds the location, time, weather and simulator options.
   **System & updates** holds device information, diagnostics and maintenance.
 - **Auto-switch** moves the clock to navigation when a new simulator stream

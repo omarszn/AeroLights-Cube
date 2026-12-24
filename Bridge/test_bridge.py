@@ -8,6 +8,7 @@ import struct
 import unittest
 from types import SimpleNamespace
 
+import flight_plan
 import msfs_bridge as bridge
 
 
@@ -31,9 +32,20 @@ class FakeDispatch:
 
 def response(heading):
     # SDK layout independent of the bridge's format generator.
-    payload = struct.pack("<10d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
-                          -1, 0, 1, 0, b"OMDB\0ignored", b"Airbus A321", b"", b"")
-    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 14) + payload
+    payload = struct.pack("<15d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
+                          -1, 0, 1, 0, 25.25, 55.36, heading + 2, 1500, 4000,
+                          b"OMDB\0ignored", b"Airbus A321", b"", b"")
+    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 19) + payload
+
+
+PLN = """<?xml version="1.0" encoding="UTF-8"?>
+<SimBase.Document Type="AceXML" version="1,0"><FlightPlan.FlightPlan>
+<ATCWaypoint id="OMDB"><ATCWaypointType>Airport</ATCWaypointType>
+<WorldPosition>N25° 15' 10.00",E55° 21' 52.00",+000062.00</WorldPosition><ICAO><ICAOIdent>OMDB</ICAOIdent></ICAO></ATCWaypoint>
+<ATCWaypoint id="ALPHA"><WorldPosition>N25° 45' 0.00",E55° 21' 52.00",+000000.00</WorldPosition></ATCWaypoint>
+<ATCWaypoint id="BRAVO"><WorldPosition>N26° 15' 0.00",E55° 51' 52.00",+000000.00</WorldPosition></ATCWaypoint>
+<ATCWaypoint id="OOMS"><WorldPosition>N23° 35' 0.00",W58° 17' 0.00",+000000.00</WorldPosition><ICAO><ICAOIdent>OOMS</ICAOIdent></ICAO></ATCWaypoint>
+</FlightPlan.FlightPlan></SimBase.Document>""".encode("utf-8")
 
 
 class BridgeTests(unittest.TestCase):
@@ -42,10 +54,10 @@ class BridgeTests(unittest.TestCase):
         sample = bridge.read_sample(SimpleNamespace(dll=dll, hSimConnect=42))
         self.assertEqual(dll.requests, [(42, 1, 1, 0, 0)])
         packet = bridge.telemetry(sample)
-        raw, switches = bridge.encode(packet, bridge.preset_for(sample[11:]), "aircraftlights")
+        raw, switches = bridge.encode(packet, bridge.preset_for(sample[bridge.IDENTITY]), "aircraftlights")
         self.assertEqual(json.loads(raw), {
             "hdg": 226, "sel": 245, "dtk": 233, "wpt": "OMDB", "dist": 2,
-            "gs": 260, "alt": 10000, "nav": 1, "beacon": 0, "strobe": 1, "taxi": 0,
+            "gs": 260, "alt": 10000, "fuel": 38, "nav": 1, "beacon": 0, "strobe": 1, "taxi": 0,
         })
         self.assertLess(len(raw), 512)
         self.assertEqual(switches, b"NAV=1 BCN=0 STR=1 ACFT=a320")
@@ -92,6 +104,54 @@ class BridgeTests(unittest.TestCase):
             bridge.switch_lights_off(sock, None, "aircraftlights")  # lights disabled
             bridge.switch_lights_off(sock, SimpleNamespace(address=None), "csv")  # unresolved
         self.assertEqual(sent, [(b"NAV=0 BCN=0 STR=0", ("192.168.0.101", 4210))] * 3)
+
+    def test_flight_plan_parse(self):
+        route = flight_plan.parse_pln(PLN)
+        self.assertEqual([p[0] for p in route], ["OMDB", "ALPHA", "BRAVO", "OOMS"])
+        self.assertAlmostEqual(route[0][1], 25 + 15 / 60 + 10 / 3600)
+        self.assertAlmostEqual(route[3][2], -(58 + 17 / 60))
+        with self.assertRaises(ValueError):
+            flight_plan.parse_pln(b"<SimBase.Document><FlightPlan.FlightPlan/></SimBase.Document>")
+
+    def test_tracker_sequences_and_rejects_other_flights(self):
+        route = flight_plan.parse_pln(PLN)[:3]
+        tracker = flight_plan.Tracker(route)
+        self.assertEqual(tracker.update(25.26, 55.3644), 1)   # just after departure
+        self.assertEqual(tracker.update(25.60, 55.3644), 1)   # mid-leg
+        self.assertEqual(tracker.update(25.76, 55.3644), 2)   # abeam ALPHA: next is BRAVO
+        self.assertEqual(tracker.update(25.70, 55.3644), 2)   # never steps backwards
+        self.assertIsNone(tracker.update(40.0, 10.0))         # a plan for another flight
+
+    def test_route_is_heading_up_and_starts_at_leg_origin(self):
+        route = flight_plan.parse_pln(PLN)[:3]
+        fields = flight_plan.route_fields(route, 1, 25.50, 55.3644, 0, 2)
+        self.assertEqual(fields["wpt"], "ALPHA")
+        self.assertAlmostEqual(fields["dist"], 15, delta=0.1)
+        self.assertAlmostEqual(fields["dtk"], 358, delta=0.1)   # true north, 2° east variation
+        self.assertEqual(fields["rn"], "OMDB ALPHA BRAVO")
+        x0, y0, x1, y1, x2, y2 = fields["rt"]
+        self.assertTrue(abs(x0) < 2 and -150 < y0 < -140)       # origin ~14.8 NM behind
+        self.assertTrue(abs(x1) < 2 and 145 < y1 < 155)         # ALPHA ~15 NM ahead
+        self.assertTrue(x2 > 250 and y2 > 400)                  # BRAVO ahead and to the right
+        turned = flight_plan.route_fields(route, 1, 25.50, 55.3644, 90, 2)["rt"]
+        self.assertTrue(turned[2] < -145 and abs(turned[3]) < 2)  # heading east: ALPHA on the left
+
+    def test_telemetry_uses_plan_and_fits_cube_buffer(self):
+        route = [("WP%d" % i, 25 + i * 0.2, 55 + i * 0.2) for i in range(40)]
+        sample = list(bridge.demo_sample(0))
+        sample[10:12] = [25.1, 55.1]
+        packet = bridge.telemetry(sample, flight_plan.Tracker(route))
+        self.assertEqual(packet["wpt"], "WP1")
+        raw, _ = bridge.encode(packet, "b737", "aircraftlights")
+        decoded = json.loads(raw)
+        self.assertLessEqual(len(raw), bridge.PACKET_LIMIT)
+        self.assertEqual(len(decoded["rt"]), 2 * len(decoded["rn"].split()))
+        self.assertGreaterEqual(len(decoded["rn"].split()), 3)
+        no_plan = bridge.telemetry(sample, flight_plan.Tracker([("A", 60, 10), ("B", 61, 10)]))
+        self.assertEqual(no_plan["wpt"], "OMDB")
+        self.assertNotIn("rt", no_plan)
+        sample[14] = 0
+        self.assertEqual(bridge.telemetry(sample)["fuel"], -1)
 
     def test_invalid_data(self):
         sample = list(bridge.demo_sample(0))

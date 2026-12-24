@@ -52,8 +52,23 @@ static void testTouch() {
   assert(NavScale::distancePixels(10,5)==-1 && NavScale::distancePixels(10,10)==NavScale::arcRadius);
 }
 
+void testRouteClip() {
+  float ax=120, ay=180, bx=120, by=-5000;  // a leg running far beyond the top edge
+  assert(NavScale::clip(ax,ay,bx,by,0,0,239,200));
+  assert(ax==120 && ay==180 && bx==120 && by==0);
+  ax=-500; ay=100; bx=900; by=100;
+  assert(NavScale::clip(ax,ay,bx,by,0,0,239,200) && ax==0 && bx==239 && ay==100 && by==100);
+  ax=-50; ay=-50; bx=-10; by=300;                 // entirely left of the screen
+  assert(!NavScale::clip(ax,ay,bx,by,0,0,239,200));
+  ax=10; ay=210; bx=230; by=230;                  // below the route area
+  assert(!NavScale::clip(ax,ay,bx,by,0,0,239,200));
+  ax=0; ay=0; bx=300; by=300;                     // diagonal leaving the bottom
+  assert(NavScale::clip(ax,ay,bx,by,0,0,239,200) && ax==0 && ay==0 && std::fabs(bx-200)<1e-3 && std::fabs(by-200)<1e-3);
+}
+
 int main() {
   testTouch();
+  testRouteClip();
   for (auto path : {"/", "/status", "/diagnostics", "/api/diagnostics", "/map.js"})
     assert(!requiresDeviceKey(path, false, false));
   for (auto path : {"/control", "/settings", "/check", "/map", "/cleaner/start", "/cleaner/stop"})
