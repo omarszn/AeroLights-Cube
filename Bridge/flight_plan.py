@@ -210,6 +210,12 @@ def live_leg(sample, route, active, lat, lon):
         return None
     if abs(nlat) < 0.01 and abs(nlon) < 0.01:
         return None
+    # Some aircraft leave these coordinates on an old fix. Trust them only when
+    # they agree with the distance the GPS reports to the active waypoint.
+    reported = sample[3] / 1852
+    measured = distance_bearing(lat, lon, nlat, nlon)[0]
+    if reported > 0.2 and abs(measured - reported) > max(2.0, 0.15 * reported):
+        return None
     ident = "".join(c for c in sample[35].split(b"\0", 1)[0].decode("ascii", "ignore") if c.isalnum()).upper()[:6]
     if not ident:
         return None

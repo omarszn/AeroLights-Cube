@@ -94,6 +94,9 @@ void drawRoute(const Flight &data) {
     if (x < 4 || x > 235 || y < 4 || y > 196) continue;
     const int cx=lroundf(x), cy=lroundf(y);
     const uint16_t ink = i == 1 ? PINK : WHITE;
+    // A fix sitting on the aircraft symbol stays a short tick so the label
+    // does not cover the aeroplane.
+    if (i == 1 && abs(cx-120) < 10 && abs(cy-180) < 12) continue;
     gfx.drawLine(cx,cy-5,cx+5,cy,ink); gfx.drawLine(cx+5,cy,cx,cy+5,ink);
     gfx.drawLine(cx,cy+5,cx-5,cy,ink); gfx.drawLine(cx-5,cy,cx,cy-5,ink);
     const bool left = cx > 180;
@@ -133,7 +136,7 @@ void drawND(const Flight &data, bool on) {
       // waypoint bearing. Show remaining leg length along the DTK line.
       int leg=NavScale::distancePixels(data.distance,cfg.navRange);
       int end=leg<0 ? outer : leg;
-      spoke(a, 0, end, PINK);
+      gfx.drawLine(120,180,arcX(a,end),arcY(a,end),PINK);
       gfx.drawLine(121,180,arcX(a,end)+1,arcY(a,end),PINK);
       if (leg>=14 && fabsf(a)<=90) {
         int x=arcX(a,leg), y=arcY(a,leg);
@@ -157,17 +160,17 @@ void drawND(const Flight &data, bool on) {
   const bool tight = on && data.rangeNm >= 0 && data.leftNm >= 0 && data.rangeNm < data.leftNm;
   const bool warn = on && data.fuelShort;
   const bool flash = warn && (frameMs / 400) % 2;
-  if (warn) gfx.drawRect(8, 7, 82, 42, flash ? AMBER : GRID);
-  else if (tight) gfx.drawRect(8, 7, 82, 42, AMBER);
+  if (warn) gfx.drawRect(6, 5, 86, 46, flash ? AMBER : GRID);
+  else if (tight) gfx.drawRect(6, 5, 86, 46, AMBER);
   const uint16_t ink = warn ? (flash ? AMBER : WHITE) : tight ? AMBER : GREEN;
   char power[12] = "---";
   if (on && data.power >= 0)
-    snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
-  text(power, 12, 12, ink);
+    snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d", data.power);
+  label(power, 10, 11, ink);
   char reach[16] = "---/---";
   if (on && data.rangeNm >= 0 && data.leftNm >= 0)
     snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
-  text(reach, 12, 30, warn || tight ? ink : WHITE);
+  label(reach, 10, 31, warn || tight ? ink : WHITE);
   gfx.drawRect(93,11,54,29,WHITE);
   center(on ? bearing(hdg) : String("---"),25,WHITE,4);
   gfx.fillTriangle(116,40,124,40,120,46,WHITE);

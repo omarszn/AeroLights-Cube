@@ -190,6 +190,7 @@ class BridgeTests(unittest.TestCase):
         sample[29:31] = [25.90, 55.10]
         sample[31:33] = [25.40, 55.30]
         sample[33] = 1
+        sample[3] = flight_plan.distance_bearing(sample[10], sample[11], 25.90, 55.10)[0] * 1852
         plan = flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3])
         packet = bridge.telemetry(sample, plan)
         self.assertEqual(packet["wpt"], "ETNBR")
@@ -199,6 +200,7 @@ class BridgeTests(unittest.TestCase):
         sample[35] = b"ALPHA"
         sample[29:31] = [25.75, 55.3644]
         sample[10:12] = [25.50, 55.3644]
+        sample[3] = flight_plan.distance_bearing(25.50, 55.3644, 25.75, 55.3644)[0] * 1852
         planned = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
         self.assertEqual(planned["wpt"], "ALPHA")
         self.assertEqual(planned["man"], 0)
