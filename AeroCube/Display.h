@@ -152,12 +152,14 @@ void drawND(const Flight &data, bool on) {
       }
     }
   }
-  // Top left: power to set, then NM still flyable out of NM left to the runway.
-  // The box blinks only when even a low power setting cannot make the distance.
+  // Top left: power to set, then range at the power now set out of route left.
+  // Amber means a lower power can still make the route. Blink means it cannot.
+  const bool tight = on && data.rangeNm >= 0 && data.leftNm >= 0 && data.rangeNm < data.leftNm;
   const bool warn = on && data.fuelShort;
   const bool flash = warn && (frameMs / 400) % 2;
   if (warn) gfx.drawRect(8, 7, 82, 42, flash ? AMBER : GRID);
-  const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
+  else if (tight) gfx.drawRect(8, 7, 82, 42, AMBER);
+  const uint16_t ink = warn ? (flash ? AMBER : WHITE) : tight ? AMBER : GREEN;
   char power[12] = "---";
   if (on && data.power >= 0)
     snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
@@ -165,7 +167,7 @@ void drawND(const Flight &data, bool on) {
   char reach[16] = "---/---";
   if (on && data.rangeNm >= 0 && data.leftNm >= 0)
     snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
-  text(reach, 12, 30, warn ? ink : WHITE);
+  text(reach, 12, 30, warn || tight ? ink : WHITE);
   gfx.drawRect(93,11,54,29,WHITE);
   center(on ? bearing(hdg) : String("---"),25,WHITE,4);
   gfx.fillTriangle(116,40,124,40,120,46,WHITE);

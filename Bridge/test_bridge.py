@@ -171,9 +171,8 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(short["low"], 0)
         self.assertLess(short["pwr"], 82)
         self.assertGreaterEqual(short["pwr"], bridge.POWER_FLOOR)
-        # Left-hand range is what the fuel covers at the suggested power, so it
-        # meets the route distance rather than the shorter range at current power.
-        self.assertGreaterEqual(short["rng"], 90)
+        # Left-hand range stays at the power now set, so it is still short of the route.
+        self.assertLess(short["rng"], 90)
         # Destination beyond even the lowest usable power: more fuel is required.
         dry = bridge.endurance(sample, 400, 265)
         self.assertEqual((dry["low"], dry["pwr"]), (1, bridge.POWER_FLOOR))

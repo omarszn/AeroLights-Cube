@@ -154,12 +154,12 @@ def _percent(value):
 
 
 def endurance(sample, left_nm, speed):
-    """Power to set, range at that power, and whether fuel cannot reach `left_nm`.
+    """Power to set, range at the power now set, and whether fuel cannot reach `left_nm`.
 
-    Current range uses fuel flow and ground speed. When that range is short, the
-    suggested power assumes fuel flow scales with power, and `rng` is the range
-    at the suggested power, not at the power now set. If even POWER_FLOOR cannot
-    cover the distance, `low` is set: more fuel is required.
+    Range uses the current fuel flow and ground speed, so it rises and falls as
+    the throttle moves. When that range is short, the suggested power assumes
+    fuel flow scales with power. If even POWER_FLOOR cannot cover the distance,
+    `low` is set: more fuel is required.
     """
     blank = {"pwr": -1, "n1": 0, "rng": -1, "left": int(round(left_nm)) if left_nm > 0 else -1, "low": 0}
     if not all(math.isfinite(v) for v in sample[15:29]):
@@ -171,24 +171,22 @@ def endurance(sample, left_nm, speed):
     jet = int(round(sample[15])) == ENGINE_JET and max(n1) > 5
     power = sum(n1 if jet else throttle) / engines
     fuel = max(0.0, sample[13])
-    now = fuel / flow * speed if flow > 0.5 and speed >= 40 else -1
-    rng, target, low = now, -1, 0
-    if now >= 0 and left_nm > 0 and power > 1:
-        if now >= left_nm:
+    rng = fuel / flow * speed if flow > 0.5 and speed >= 40 else -1
+    target, low = -1, 0
+    if rng >= 0 and left_nm > 0 and power > 1:
+        if rng >= left_nm:
             target = int(round(power))
         else:
             # Stretching range needs a lower burn. Below the floor, no setting is enough.
-            need = power * now / left_nm
-            floor_range = now * power / POWER_FLOOR
+            need = power * rng / left_nm
+            floor_range = rng * power / POWER_FLOOR
             if floor_range + 0.5 < left_nm or need < POWER_FLOOR:
-                target, low, rng = POWER_FLOOR, 1, floor_range
+                target, low = POWER_FLOOR, 1
             else:
                 # Highest whole-percent setting whose range still covers the route.
                 target = max(POWER_FLOOR, min(100, int(need)))
-                rng = now * power / target
-                while target > POWER_FLOOR and rng + 1e-6 < left_nm:
+                while target > POWER_FLOOR and rng * power / target + 1e-6 < left_nm:
                     target -= 1
-                    rng = now * power / target
     return {
         "pwr": target,
         "n1": int(jet),
