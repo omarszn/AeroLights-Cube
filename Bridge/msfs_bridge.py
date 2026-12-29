@@ -217,7 +217,7 @@ def telemetry(sample, plan=None):
         "hdg": round(hdg % 360, 2) % 360,
         "sel": round(selected % 360, 2) % 360,
         "dtk": round(track % 360, 2) % 360,
-        "wpt": "".join(c for c in text(sample[WAYPOINT]) if c.isprintable())[:10],
+        "wpt": flight_plan.gps_ident(sample[WAYPOINT]),
         "dist": round(max(0, meters) / 1852, 2),
         "gs": max(0, round(speed)),
         "alt": round(altitude),

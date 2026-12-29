@@ -206,6 +206,27 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(planned["man"], 0)
         self.assertIn("BRAVO", planned["rn"])
 
+    def test_atc_gps_name_keeps_the_next_waypoint(self):
+        sample = list(bridge.demo_sample(0))
+        sample[35] = b"ATC."
+        sample[10:12] = [25.50, 55.3644]
+        sample[29:31] = [25.75, 55.3644]          # GPS point is ALPHA
+        sample[3] = flight_plan.distance_bearing(25.50, 55.3644, 25.75, 55.3644)[0] * 1852
+        plan = flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3])
+        named = bridge.telemetry(sample, plan)
+        self.assertEqual(named["wpt"], "ALPHA")
+        self.assertNotEqual(named.get("man"), 1)
+        self.assertIn("BRAVO", named["rn"])
+        self.assertAlmostEqual(named["dist"], 15, delta=0.2)
+        # A GPS point that is not a planned fix must not replace the plan with ATC.
+        sample[29:31] = [25.55, 55.50]
+        sample[3] = flight_plan.distance_bearing(25.50, 55.3644, 25.55, 55.50)[0] * 1852
+        kept = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
+        self.assertEqual(kept["wpt"], "ALPHA")
+        self.assertNotIn("ATC", kept.get("rn", ""))
+        bare = bridge.telemetry(sample)
+        self.assertEqual(bare["wpt"], "")
+
     def test_remaining_distance_follows_the_route_to_the_destination(self):
         route = flight_plan.parse_pln(PLN)[:3]
         left = flight_plan.remaining_nm(route, 1, 25.50, 55.3644)

@@ -188,24 +188,17 @@ void drawND(const Flight &data, bool on) {
     label(String(data.distance,data.distance<100?1:0)+"NM",12,134,WHITE);
   }
   label(cfg.navRange==5 ? String("2.5") : String(cfg.navRange/2),202,134,GREEN,MC_DATUM);
-  label("GS KT",12,157,CYAN);
-  text(on ? String(data.speed) : String("---"),12,173,WHITE,4);
-  label("ALT FT",228,157,CYAN,TR_DATUM);
-  text(on ? String(data.altitude) : String("-----"),227,173,WHITE,4,TR_DATUM);
+  // Altitude, then ground speed under it, both on the right. The left side
+  // stays clear below the next waypoint.
+  label("ALT FT",228,148,CYAN,TR_DATUM);
+  text(on ? String(data.altitude) : String("-----"),227,162,WHITE,4,TR_DATUM);
+  label("GS KT",228,192,CYAN,TR_DATUM);
+  text(on ? String(data.speed) : String("---"),227,206,WHITE,4,TR_DATUM);
   if (!on) label("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
   gfx.fillTriangle(120,164,117,193,123,193,WHITE);
   gfx.fillTriangle(120,175,103,185,137,185,WHITE);
   gfx.fillTriangle(120,188,113,194,127,194,WHITE);
-  // Local time bottom left; beacon and strobe indicators on the right.
-  label(localClock(),12,208,WHITE);
-  const char *labels[] = {"BCN","STRB"};
-  for (int i = 0; i < 2; ++i) {
-    bool lit = on && data.lights[i+1];  // flight.lights is nav, beacon, strobe, taxi
-    int x=121+i*56;
-    if (lit) gfx.fillRect(x,204,51,23,GREEN);
-    else gfx.drawRect(x,204,51,23,GRID);
-    label(labels[i],x+25,215,lit ? TFT_BLACK : DIM,MC_DATUM);
-  }
+  label(localClock(),12,214,WHITE);
 }
 
 // Edge-to-edge scope: the map fills the panel and the beam sweeps to the

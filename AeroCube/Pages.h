@@ -250,8 +250,9 @@ function drawExample(){
   ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(98,112);ctx.lineTo(150,62);ctx.lineTo(206,0);ctx.stroke();
   fix(98,112,'#ff4fd8','DESDI');fix(150,62,'#fff','ITLAS');
   plane(120,178,0,1.5,'#fff');txt(String(rng/2),156,144,'#7b8a97',11);
-  txt(hm,12,216,'#fff',14);ctx.strokeStyle='#2c3b47';ctx.lineWidth=1;ctx.strokeRect(121,204,51,23);ctx.strokeRect(177,204,51,23);
-  txt('BCN',146,216,'#6c8294',12,'center');txt('STRB',202,216,'#6c8294',12,'center');
+  txt('ALT FT',228,150,'#00dcff',12,'right');txt('12000',228,168,'#fff',16,'right');
+  txt('GS KT',228,194,'#00dcff',12,'right');txt('258',228,212,'#fff',16,'right');
+  txt(hm,12,216,'#fff',14);
  }else{
   const th=Number($('clockTheme').value??d.clockTheme)||0,st=d.icao||'OMSJ';
   if(th===2){

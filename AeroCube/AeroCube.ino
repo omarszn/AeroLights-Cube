@@ -278,6 +278,9 @@ void receiveFlight() {
     next.speed = d["gs"];
     next.altitude = d["alt"];
     strlcpy(next.waypoint, d["wpt"].as<const char *>(), sizeof(next.waypoint));
+    // MSFS names its own ATC-plan leg "ATC.". That is not the next fix.
+    if (!strcmp(next.waypoint, "ATC") || !strcmp(next.waypoint, "ATC."))
+      next.waypoint[0] = 0;
     if (validNumber(d["fuel"], 0, 100)) next.fuel = d["fuel"].as<int>();
     if (validNumber(d["pwr"], 0, 100)) next.power = d["pwr"].as<int>();
     next.n1 = d["n1"] == 1;

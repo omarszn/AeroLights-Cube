@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.18
+# AeroCube dashboard and recovery · v2.5.19
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -80,7 +80,9 @@ erase the device key or change the lights. The lights have their own IP and
   typed in the FMC. When that waypoint changes, or a manual waypoint becomes
   active, the black background flashes red 10 times. The left side shows
   the next waypoint and the distance remaining to it; top right shows fuel on
-  board as a percentage of tank capacity (amber below 15%). Top left shows the
+  board as a percentage of tank capacity (amber below 15%). Altitude is on the
+  right, with ground speed under it. The bottom right has no beacon or strobe
+  boxes. Top left shows the
   engine power to set (`N1 78%` on jets, `PWR 65%` otherwise) and, under it,
   how many NM the fuel can fly at the power now set, out of the NM left on the
   whole route. That left-hand range rises if you pull the power back and falls
@@ -97,7 +99,8 @@ erase the device key or change the lights. The lights have their own IP and
   you pass with `--plan`). It prints the plan it uses. A plan more than
   100 NM from your aircraft is ignored. Without a plan the
   screen falls back to the simulator GPS: one magenta line along the desired
-  track and the GPS waypoint name (MSFS shows `ATC.` for its own ATC plan).
+  track and the next fix. MSFS often labels that GPS leg `ATC.`; the bridge
+  replaces that label with the planned fix, and the cube does not display `ATC`.
 - **App settings** holds the location, time, weather and simulator options.
   **System & updates** holds device information, diagnostics and maintenance.
 - **Auto-switch** moves the clock to navigation when a new simulator stream

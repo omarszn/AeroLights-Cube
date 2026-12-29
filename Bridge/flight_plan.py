@@ -195,6 +195,24 @@ def remaining_nm(route, active, lat, lon):
     return total
 
 
+def gps_ident(raw):
+    """Fix name from GPS_WP_NEXT_ID. MSFS calls its own ATC-plan leg ATC."""
+    if isinstance(raw, bytes):
+        raw = raw.split(b"\0", 1)[0].decode("ascii", "ignore")
+    ident = "".join(c for c in str(raw) if c.isalnum()).upper()[:6]
+    return "" if ident in ("", "ATC") else ident
+
+
+def _fix_near(route, lat, lon, limit=2.5):
+    """Index of the planned fix sitting on this GPS point, if any."""
+    if not route:
+        return None
+    nearest = min(range(len(route)), key=lambda i: distance_bearing(lat, lon, *route[i][1:])[0])
+    if distance_bearing(lat, lon, *route[nearest][1:])[0] <= limit:
+        return nearest
+    return None
+
+
 def live_leg(sample, route, active, lat, lon):
     """Follow the waypoint the aircraft is actually flying to.
 
@@ -216,7 +234,14 @@ def live_leg(sample, route, active, lat, lon):
     measured = distance_bearing(lat, lon, nlat, nlon)[0]
     if reported > 0.2 and abs(measured - reported) > max(2.0, 0.15 * reported):
         return None
-    ident = "".join(c for c in sample[35].split(b"\0", 1)[0].decode("ascii", "ignore") if c.isalnum()).upper()[:6]
+    ident = gps_ident(sample[35])
+    if not ident:
+        # The sim hid the fix name. Use the planned fix under the GPS point,
+        # otherwise leave the plan in charge instead of showing ATC.
+        hit = _fix_near(route, nlat, nlon)
+        if hit is None:
+            return None
+        ident = route[hit][0]
     if not ident:
         return None
     direct = bool(sample[34])
