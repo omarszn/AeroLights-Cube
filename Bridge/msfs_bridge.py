@@ -226,21 +226,16 @@ def telemetry(sample, plan=None):
     packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
     # The first plan that matches where the aircraft is. Remaining distance is
     # then the whole route to the destination, not only the next fix.
+    # Route points stay on the saved plan, as in v2.5.15, so the magenta leg
+    # runs from the previous fix to the next fix instead of a live GPS stub.
     left = packet["dist"]
-    route = active = None
     for tracker in ([plan] if isinstance(plan, flight_plan.Tracker) else plan or ()):
         active = tracker.update(lat, lon) if tracker else None
         if active is not None:
-            route = tracker.route
+            packet.update(flight_plan.route_fields(tracker.route, active, lat, lon, true_heading,
+                                                   true_heading - hdg))
+            left = flight_plan.remaining_nm(tracker.route, active, lat, lon)
             break
-    live = flight_plan.live_leg(sample, route, active, lat, lon)
-    if live:
-        route, active, manual = live
-        packet["man"] = int(manual)
-    if route and active:
-        packet.update(flight_plan.route_fields(route, active, lat, lon, true_heading,
-                                               true_heading - hdg))
-        left = flight_plan.remaining_nm(route, active, lat, lon)
     packet.update(endurance(sample, left, max(0, speed)))
     return packet
 

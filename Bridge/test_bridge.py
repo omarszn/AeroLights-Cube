@@ -184,27 +184,20 @@ class BridgeTests(unittest.TestCase):
         stopped[25:29] = [0, 0, 0, 0]
         self.assertEqual(bridge.endurance(stopped, 90, 265)["low"], 0)
 
-    def test_live_leg_follows_a_manual_waypoint(self):
+    def test_plan_route_stays_on_the_saved_fixes(self):
+        # v2.5.15 drew the magenta leg from the plan. A different GPS name
+        # must not replace that leg with a short live stub.
         sample = list(bridge.demo_sample(0))
         sample[35] = b"ETNBR"
         sample[29:31] = [25.90, 55.10]
         sample[31:33] = [25.40, 55.30]
         sample[33] = 1
         sample[3] = flight_plan.distance_bearing(sample[10], sample[11], 25.90, 55.10)[0] * 1852
-        plan = flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3])
-        packet = bridge.telemetry(sample, plan)
-        self.assertEqual(packet["wpt"], "ETNBR")
-        self.assertEqual(packet["man"], 1)
-        self.assertEqual(packet["rn"].split()[-1], "ETNBR")
-        # A planned fix keeps the rest of the route after it.
-        sample[35] = b"ALPHA"
-        sample[29:31] = [25.75, 55.3644]
-        sample[10:12] = [25.50, 55.3644]
-        sample[3] = flight_plan.distance_bearing(25.50, 55.3644, 25.75, 55.3644)[0] * 1852
-        planned = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
-        self.assertEqual(planned["wpt"], "ALPHA")
-        self.assertEqual(planned["man"], 0)
-        self.assertIn("BRAVO", planned["rn"])
+        packet = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
+        self.assertEqual(packet["wpt"], "ALPHA")
+        self.assertNotIn("ETNBR", packet["rn"])
+        self.assertIn("BRAVO", packet["rn"])
+        self.assertNotIn("man", packet)
 
     def test_atc_gps_name_keeps_the_next_waypoint(self):
         sample = list(bridge.demo_sample(0))

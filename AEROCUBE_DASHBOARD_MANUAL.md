@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.19
+# AeroCube dashboard and recovery · v2.5.20
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -75,21 +75,13 @@ erase the device key or change the lights. The lights have their own IP and
 - Navigation uses 5, 10, 20, 40, 80, 160 or 320 NM (default 40). The inner
   arc is half range. With a flight plan loaded on the PC, the whole route
   inside the zoom area is drawn heading-up: the active leg in magenta, later
-  legs in white, every fix with a diamond and its name. The active leg follows
-  the waypoint the aircraft is flying to, including a direct-to or a waypoint
-  typed in the FMC. When that waypoint changes, or a manual waypoint becomes
-  active, the black background flashes red 10 times. The left side shows
-  the next waypoint and the distance remaining to it; top right shows fuel on
+  legs in white, every fix with a diamond and its name. The magenta leg runs
+  from the previous fix to the next fix on the saved plan, the same way
+  v2.5.15 drew it. When the next waypoint changes, the black background
+  flashes red 10 times. Top left shows the local clock. Bottom left shows
+  the next waypoint and the distance remaining to it. Top right shows fuel on
   board as a percentage of tank capacity (amber below 15%). Altitude is on the
-  right, with ground speed under it. The bottom right has no beacon or strobe
-  boxes. Top left shows the
-  engine power to set (`N1 78%` on jets, `PWR 65%` otherwise) and, under it,
-  how many NM the fuel can fly at the power now set, out of the NM left on the
-  whole route. That left-hand range rises if you pull the power back and falls
-  if you add power. If it is short of the route, the corner turns amber and the
-  top line shows the lower power that would stretch the fuel, assuming burn
-  scales with power. If even about 40% power cannot cover the route, the box
-  blinks: more fuel is required.
+  right, with ground speed under it.
 - The bridge reads the plan of the flight you started in MSFS (the sim writes
   it to `CustomFlight.FLT`), so there is nothing to download. Route changes
   made later in the aircraft's FMC are not visible to it. If that plan is
