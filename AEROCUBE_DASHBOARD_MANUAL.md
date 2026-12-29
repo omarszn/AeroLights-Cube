@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.20
+# AeroCube dashboard and recovery · v2.5.21
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -79,9 +79,11 @@ erase the device key or change the lights. The lights have their own IP and
   from the previous fix to the next fix on the saved plan, the same way
   v2.5.15 drew it. When the next waypoint changes, the black background
   flashes red 10 times. Top left shows the local clock. Bottom left shows
-  the next waypoint and the distance remaining to it. Top right shows fuel on
-  board as a percentage of tank capacity (amber below 15%). Altitude is on the
-  right, with ground speed under it.
+  the next waypoint and, under it, the distance remaining to that fix, a slash,
+  and the distance left to the destination, in the same large figures as
+  altitude and ground speed, inset from the screen edge. Top right shows fuel on
+  board as a percentage of tank capacity (amber below 15%). Ground speed is on
+  the right, with altitude under it.
 - The bridge reads the plan of the flight you started in MSFS (the sim writes
   it to `CustomFlight.FLT`), so there is nothing to download. Route changes
   made later in the aircraft's FMC are not visible to it. If that plan is

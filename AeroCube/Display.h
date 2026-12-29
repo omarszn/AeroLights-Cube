@@ -166,21 +166,26 @@ void drawND(const Flight &data, bool on) {
   text("FUEL",224-Instrument::width(percent),12,CYAN,2,TR_DATUM);
   label(String(cfg.navRange)+" NM",228,33,GREEN,TR_DATUM);
   label(cfg.navRange==5 ? String("2.5") : String(cfg.navRange/2),202,134,GREEN,MC_DATUM);
-  // Altitude, then ground speed under it, both on the right.
-  label("ALT FT",228,148,CYAN,TR_DATUM);
-  text(on ? String(data.altitude) : String("-----"),227,162,WHITE,4,TR_DATUM);
-  label("GS KT",228,192,CYAN,TR_DATUM);
-  text(on ? String(data.speed) : String("---"),227,206,WHITE,4,TR_DATUM);
+  // Ground speed, then altitude under it, both on the right.
+  label("GS KT",228,148,CYAN,TR_DATUM);
+  text(on ? String(data.speed) : String("---"),227,162,WHITE,4,TR_DATUM);
+  label("ALT FT",228,192,CYAN,TR_DATUM);
+  text(on ? String(data.altitude) : String("-----"),227,206,WHITE,4,TR_DATUM);
   if (!on) label("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
   gfx.fillTriangle(120,164,117,193,123,193,WHITE);
   gfx.fillTriangle(120,175,103,185,137,185,WHITE);
   gfx.fillTriangle(120,188,113,194,127,194,WHITE);
   if (route) {
-    // Next waypoint and the distance remaining to it.
+    // Same face as the altitude and ground-speed numbers. Inset from the
+    // left and bottom edges so a long fix name stays on the panel.
     String waypoint=data.waypoint;
-    if (waypoint.length()>7) text(waypoint,12,202,PINK);
-    else label(waypoint,12,204,PINK);
-    label(String(data.distance,data.distance<100?1:0)+"NM",12,220,WHITE);
+    String leg=String(data.distance,data.distance<100?1:0);
+    String total=data.leftNm>=0 ? String(data.leftNm) : String("---");
+    // Next fix / destination. Keep NM only while the line stays clear of altitude.
+    String distance=leg+"/"+total;
+    if (total.length()<=3) distance+="NM";
+    text(waypoint,8,186,PINK,4);
+    text(distance,8,212,WHITE,4);
   }
 }
 
