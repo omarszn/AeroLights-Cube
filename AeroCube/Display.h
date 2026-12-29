@@ -535,7 +535,11 @@ void drawAviator() {
 
 // Paints the current band (gfx.top) for the active screen.
 void paintScreen(uint8_t app) {
-  frame.fillSprite(TFT_BLACK);
+  // Ten red flashes, 250 ms on and 250 ms off, when the active waypoint changes.
+  const int32_t flashLeft = int32_t(routeFlashUntil - frameMs);
+  const bool flashRed = app == ND && routeFlashUntil && flashLeft > 0 &&
+                        ((5000 - flashLeft) / 250) % 2 == 0;
+  frame.fillSprite(flashRed ? TFT_RED : TFT_BLACK);
   if (app == ND) drawND(flight,live());
   else if (app == RADAR) drawRadar();
   else drawClock();

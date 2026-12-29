@@ -64,6 +64,7 @@ struct Flight {
   int16_t rangeNm = -1;      // NM still flyable at the current burn
   int16_t leftNm = -1;       // NM remaining to the destination
   bool fuelShort = false;    // range cannot cover leftNm even at low power
+  bool manual = false;       // direct-to or a waypoint that was not on the plan
   // Flight plan from the active leg's origin onwards, heading-up, tenths of a NM.
   static constexpr int maxRoute = 16;
   uint8_t routeCount = 0;
@@ -96,6 +97,7 @@ String deviceKey, updateMessage = "Ready";
 uint8_t activeApp;
 bool setupMode = false, ideBusy = false, webBusy = false, rebooting = false;
 bool received = false, autoEntered = false, dirty = true;
+uint32_t routeFlashUntil = 0;
 uint32_t lastPacket, radarTime, weatherTime, onlineAt, restartAt;
 float baseline;
 TouchInput button;
@@ -282,6 +284,7 @@ void receiveFlight() {
     if (validNumber(d["rng"], 0, 30000)) next.rangeNm = d["rng"].as<int>();
     if (validNumber(d["left"], 0, 30000)) next.leftNm = d["left"].as<int>();
     next.fuelShort = d["low"] == 1;
+    next.manual = d["man"] == 1;
     // Optional route: x,y pairs plus one space-separated name per point.
     JsonArrayConst rt = d["rt"];
     const char *names = d["rn"] | "";
@@ -302,6 +305,11 @@ void receiveFlight() {
       activeApp = ND;
       autoEntered = dirty = true;
     }
+    // Passing a waypoint, or taking a manual one, flashes the navigation screen.
+    if (flight.waypoint[0] && strcmp(flight.waypoint, next.waypoint) != 0)
+      routeFlashUntil = millis() + 5000;
+    else if (next.manual && !flight.manual)
+      routeFlashUntil = millis() + 5000;
     flight = next;
     received = true;
     lastPacket = millis();

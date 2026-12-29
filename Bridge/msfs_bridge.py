@@ -92,14 +92,24 @@ FIELDS = (
     ("ENG_FUEL_FLOW_GPH:2", "Gallons per hour", FLOAT64),
     ("ENG_FUEL_FLOW_GPH:3", "Gallons per hour", FLOAT64),
     ("ENG_FUEL_FLOW_GPH:4", "Gallons per hour", FLOAT64),
+    ("GPS_WP_NEXT_LAT", "Degrees", FLOAT64),
+    ("GPS_WP_NEXT_LON", "Degrees", FLOAT64),
+    ("GPS_WP_PREV_LAT", "Degrees", FLOAT64),
+    ("GPS_WP_PREV_LON", "Degrees", FLOAT64),
+    ("GPS_WP_PREV_VALID", "Bool", FLOAT64),
+    ("GPS_IS_DIRECTTO_FLIGHTPLAN", "Bool", FLOAT64),
     ("GPS_WP_NEXT_ID", None, STRING64),
     ("TITLE", None, STRING256),
     ("ATC_TYPE", None, STRING64),
     ("ATC_MODEL", None, STRING64),
 )
-NUMBERS = 29                     # leading FLOAT64 fields
-WAYPOINT = 29                    # GPS_WP_NEXT_ID
-IDENTITY = slice(30, 33)         # TITLE, ATC_TYPE, ATC_MODEL
+NUMBERS = 35                     # leading FLOAT64 fields
+WAYPOINT = 35                    # GPS_WP_NEXT_ID
+IDENTITY = slice(36, 39)         # TITLE, ATC_TYPE, ATC_MODEL
+GPS_NEXT = slice(29, 31)         # lat, lon of the waypoint the aircraft is flying to
+GPS_PREV = slice(31, 33)
+GPS_PREV_VALID = 33
+GPS_DIRECT = 34
 ENGINE_JET = 1
 POWER_FLOOR = 40                 # lowest power treated as able to stretch range
 PACKET_LIMIT = 508               # the cube drops datagrams of 512 bytes or more
@@ -217,13 +227,20 @@ def telemetry(sample, plan=None):
     # The first plan that matches where the aircraft is. Remaining distance is
     # then the whole route to the destination, not only the next fix.
     left = packet["dist"]
+    route = active = None
     for tracker in ([plan] if isinstance(plan, flight_plan.Tracker) else plan or ()):
         active = tracker.update(lat, lon) if tracker else None
         if active is not None:
-            packet.update(flight_plan.route_fields(tracker.route, active, lat, lon, true_heading,
-                                                   true_heading - hdg))
-            left = flight_plan.remaining_nm(tracker.route, active, lat, lon)
+            route = tracker.route
             break
+    live = flight_plan.live_leg(sample, route, active, lat, lon)
+    if live:
+        route, active, manual = live
+        packet["man"] = int(manual)
+    if route and active:
+        packet.update(flight_plan.route_fields(route, active, lat, lon, true_heading,
+                                               true_heading - hdg))
+        left = flight_plan.remaining_nm(route, active, lat, lon)
     packet.update(endurance(sample, left, max(0, speed)))
     return packet
 
@@ -297,6 +314,7 @@ def demo_sample(t):
             265, 12400, 1, 1, int(t / 3) % 2, int(t / 7) % 2,
             25.25, 55.36, (heading + 2) % 360, 3000 - t % 3000, 4000,
             1, 2, 82, 82, 0, 0, 70, 70, 0, 0, 380, 380, 0, 0,
+            0, 0, 0, 0, 0, 0,
             b"OMDB", b"Boeing 737", b"", b"")
 
 

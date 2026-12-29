@@ -195,6 +195,50 @@ def remaining_nm(route, active, lat, lon):
     return total
 
 
+def live_leg(sample, route, active, lat, lon):
+    """Follow the waypoint the aircraft is actually flying to.
+
+    MSFS publishes the active leg (name is already in the packet; position is
+    GPS WP NEXT/PREV). A fix that is not the next planned fix is treated as a
+    manual waypoint or a direct-to: the drawn route becomes previous fix, that
+    fix, then whatever of the saved plan still follows it. Returns
+    (route, active index, manual) or None when the GPS leg is unusable.
+    """
+    nlat, nlon = sample[29], sample[30]
+    plat, plon = sample[31], sample[32]
+    if not all(math.isfinite(v) for v in (nlat, nlon)):
+        return None
+    if abs(nlat) < 0.01 and abs(nlon) < 0.01:
+        return None
+    ident = "".join(c for c in sample[35].split(b"\0", 1)[0].decode("ascii", "ignore") if c.isalnum()).upper()[:6]
+    if not ident:
+        return None
+    direct = bool(sample[34])
+    prev_ok = bool(sample[33]) and all(math.isfinite(v) for v in (plat, plon))
+    names = [fix[0] for fix in route] if route else []
+    manual = direct or ident not in names
+    if route and ident in names:
+        index = names.index(ident)
+        if index < 1:
+            index = 1 if len(route) > 1 else 0
+        updated = list(route)
+        updated[index] = (ident, nlat, nlon)
+        if prev_ok and index >= 1:
+            updated[index - 1] = (updated[index - 1][0], plat, plon)
+        return updated, max(1, index), manual
+    built = []
+    if prev_ok:
+        built.append(("PREV", plat, plon))
+    else:
+        built.append(("POS", lat, lon))
+    built.append((ident, nlat, nlon))
+    if route and active:
+        # Keep later planned fixes only when the live fix is one of them. A
+        # newly typed fix has no known continuation, so the leg ends there.
+        pass
+    return built, 1, True
+
+
 def route_fields(route, active, lat, lon, true_heading, magvar):
     """Packet fields: next waypoint, distance, DTK and the visible route.
 

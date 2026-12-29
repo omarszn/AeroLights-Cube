@@ -32,11 +32,12 @@ class FakeDispatch:
 
 def response(heading):
     # SDK layout independent of the bridge's format generator.
-    payload = struct.pack("<29d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
+    payload = struct.pack("<35d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
                           -1, 0, 1, 0, 25.25, 55.36, heading + 2, 1500, 4000,
                           1, 2, 82, 81, 0, 0, 70, 70, 0, 0, 400, 400, 0, 0,
+                          0, 0, 0, 0, 0, 0,
                           b"OMDB\0ignored", b"Airbus A321", b"", b"")
-    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 33) + payload
+    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 39) + payload
 
 
 PLN = """<?xml version="1.0" encoding="UTF-8"?>
@@ -182,6 +183,26 @@ class BridgeTests(unittest.TestCase):
         stopped = list(sample)
         stopped[25:29] = [0, 0, 0, 0]
         self.assertEqual(bridge.endurance(stopped, 90, 265)["low"], 0)
+
+    def test_live_leg_follows_a_manual_waypoint(self):
+        sample = list(bridge.demo_sample(0))
+        sample[35] = b"ETNBR"
+        sample[29:31] = [25.90, 55.10]
+        sample[31:33] = [25.40, 55.30]
+        sample[33] = 1
+        plan = flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3])
+        packet = bridge.telemetry(sample, plan)
+        self.assertEqual(packet["wpt"], "ETNBR")
+        self.assertEqual(packet["man"], 1)
+        self.assertEqual(packet["rn"].split()[-1], "ETNBR")
+        # A planned fix keeps the rest of the route after it.
+        sample[35] = b"ALPHA"
+        sample[29:31] = [25.75, 55.3644]
+        sample[10:12] = [25.50, 55.3644]
+        planned = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
+        self.assertEqual(planned["wpt"], "ALPHA")
+        self.assertEqual(planned["man"], 0)
+        self.assertIn("BRAVO", planned["rn"])
 
     def test_remaining_distance_follows_the_route_to_the_destination(self):
         route = flight_plan.parse_pln(PLN)[:3]

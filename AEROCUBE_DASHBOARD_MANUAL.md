@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.16
+# AeroCube dashboard and recovery · v2.5.17
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -75,7 +75,10 @@ erase the device key or change the lights. The lights have their own IP and
 - Navigation uses 5, 10, 20, 40, 80, 160 or 320 NM (default 40). The inner
   arc is half range. With a flight plan loaded on the PC, the whole route
   inside the zoom area is drawn heading-up: the active leg in magenta, later
-  legs in white, every fix with a diamond and its name. The left side shows
+  legs in white, every fix with a diamond and its name. The active leg follows
+  the waypoint the aircraft is flying to, including a direct-to or a waypoint
+  typed in the FMC. When that waypoint changes, or a manual waypoint becomes
+  active, the black background flashes red 10 times. The left side shows
   the next waypoint and the distance remaining to it; top right shows fuel on
   board as a percentage of tank capacity (amber below 15%). Top left shows the
   engine power to set (`N1 78%` on jets, `PWR 65%` otherwise) and, under it,
