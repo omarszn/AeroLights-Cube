@@ -183,8 +183,12 @@ def endurance(sample, left_nm, speed):
             if floor_range + 0.5 < left_nm or need < POWER_FLOOR:
                 target, low, rng = POWER_FLOOR, 1, floor_range
             else:
-                target = max(POWER_FLOOR, int(round(need)))
+                # Highest whole-percent setting whose range still covers the route.
+                target = max(POWER_FLOOR, min(100, int(need)))
                 rng = now * power / target
+                while target > POWER_FLOOR and rng + 1e-6 < left_nm:
+                    target -= 1
+                    rng = now * power / target
     return {
         "pwr": target,
         "n1": int(jet),
