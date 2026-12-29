@@ -32,12 +32,11 @@ class FakeDispatch:
 
 def response(heading):
     # SDK layout independent of the bridge's format generator.
-    payload = struct.pack("<35d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
+    payload = struct.pack("<29d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
                           -1, 0, 1, 0, 25.25, 55.36, heading + 2, 1500, 4000,
                           1, 2, 82, 81, 0, 0, 70, 70, 0, 0, 400, 400, 0, 0,
-                          0, 0, 0, 0, 0, 0,
                           b"OMDB\0ignored", b"Airbus A321", b"", b"")
-    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 39) + payload
+    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 33) + payload
 
 
 PLN = """<?xml version="1.0" encoding="UTF-8"?>
@@ -172,53 +171,15 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(short["low"], 0)
         self.assertLess(short["pwr"], 82)
         self.assertGreaterEqual(short["pwr"], bridge.POWER_FLOOR)
-        # Left-hand range stays at the power now set, so it is still short of the route.
         self.assertLess(short["rng"], 90)
         # Destination beyond even the lowest usable power: more fuel is required.
         dry = bridge.endurance(sample, 400, 265)
         self.assertEqual((dry["low"], dry["pwr"]), (1, bridge.POWER_FLOOR))
-        self.assertLess(dry["rng"], 400)
         # Slow or engines off: range is unknown and nothing is flagged short.
         self.assertEqual(bridge.endurance(sample, 90, 10)["rng"], -1)
         stopped = list(sample)
         stopped[25:29] = [0, 0, 0, 0]
         self.assertEqual(bridge.endurance(stopped, 90, 265)["low"], 0)
-
-    def test_plan_route_stays_on_the_saved_fixes(self):
-        # v2.5.15 drew the magenta leg from the plan. A different GPS name
-        # must not replace that leg with a short live stub.
-        sample = list(bridge.demo_sample(0))
-        sample[35] = b"ETNBR"
-        sample[29:31] = [25.90, 55.10]
-        sample[31:33] = [25.40, 55.30]
-        sample[33] = 1
-        sample[3] = flight_plan.distance_bearing(sample[10], sample[11], 25.90, 55.10)[0] * 1852
-        packet = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
-        self.assertEqual(packet["wpt"], "ALPHA")
-        self.assertNotIn("ETNBR", packet["rn"])
-        self.assertIn("BRAVO", packet["rn"])
-        self.assertNotIn("man", packet)
-
-    def test_atc_gps_name_keeps_the_next_waypoint(self):
-        sample = list(bridge.demo_sample(0))
-        sample[35] = b"ATC."
-        sample[10:12] = [25.50, 55.3644]
-        sample[29:31] = [25.75, 55.3644]          # GPS point is ALPHA
-        sample[3] = flight_plan.distance_bearing(25.50, 55.3644, 25.75, 55.3644)[0] * 1852
-        plan = flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3])
-        named = bridge.telemetry(sample, plan)
-        self.assertEqual(named["wpt"], "ALPHA")
-        self.assertNotEqual(named.get("man"), 1)
-        self.assertIn("BRAVO", named["rn"])
-        self.assertAlmostEqual(named["dist"], 15, delta=0.2)
-        # A GPS point that is not a planned fix must not replace the plan with ATC.
-        sample[29:31] = [25.55, 55.50]
-        sample[3] = flight_plan.distance_bearing(25.50, 55.3644, 25.55, 55.50)[0] * 1852
-        kept = bridge.telemetry(sample, flight_plan.Tracker(flight_plan.parse_pln(PLN)[:3]))
-        self.assertEqual(kept["wpt"], "ALPHA")
-        self.assertNotIn("ATC", kept.get("rn", ""))
-        bare = bridge.telemetry(sample)
-        self.assertEqual(bare["wpt"], "")
 
     def test_remaining_distance_follows_the_route_to_the_destination(self):
         route = flight_plan.parse_pln(PLN)[:3]

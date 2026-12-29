@@ -92,24 +92,14 @@ FIELDS = (
     ("ENG_FUEL_FLOW_GPH:2", "Gallons per hour", FLOAT64),
     ("ENG_FUEL_FLOW_GPH:3", "Gallons per hour", FLOAT64),
     ("ENG_FUEL_FLOW_GPH:4", "Gallons per hour", FLOAT64),
-    ("GPS_WP_NEXT_LAT", "Degrees", FLOAT64),
-    ("GPS_WP_NEXT_LON", "Degrees", FLOAT64),
-    ("GPS_WP_PREV_LAT", "Degrees", FLOAT64),
-    ("GPS_WP_PREV_LON", "Degrees", FLOAT64),
-    ("GPS_WP_PREV_VALID", "Bool", FLOAT64),
-    ("GPS_IS_DIRECTTO_FLIGHTPLAN", "Bool", FLOAT64),
     ("GPS_WP_NEXT_ID", None, STRING64),
     ("TITLE", None, STRING256),
     ("ATC_TYPE", None, STRING64),
     ("ATC_MODEL", None, STRING64),
 )
-NUMBERS = 35                     # leading FLOAT64 fields
-WAYPOINT = 35                    # GPS_WP_NEXT_ID
-IDENTITY = slice(36, 39)         # TITLE, ATC_TYPE, ATC_MODEL
-GPS_NEXT = slice(29, 31)         # lat, lon of the waypoint the aircraft is flying to
-GPS_PREV = slice(31, 33)
-GPS_PREV_VALID = 33
-GPS_DIRECT = 34
+NUMBERS = 29                     # leading FLOAT64 fields
+WAYPOINT = 29                    # GPS_WP_NEXT_ID
+IDENTITY = slice(30, 33)         # TITLE, ATC_TYPE, ATC_MODEL
 ENGINE_JET = 1
 POWER_FLOOR = 40                 # lowest power treated as able to stretch range
 PACKET_LIMIT = 508               # the cube drops datagrams of 512 bytes or more
@@ -164,12 +154,11 @@ def _percent(value):
 
 
 def endurance(sample, left_nm, speed):
-    """Power to set, range at the power now set, and whether fuel cannot reach `left_nm`.
+    """Power to set, range still flyable, and whether fuel cannot reach `left_nm`.
 
-    Range uses the current fuel flow and ground speed, so it rises and falls as
-    the throttle moves. When that range is short, the suggested power assumes
-    fuel flow scales with power. If even POWER_FLOOR cannot cover the distance,
-    `low` is set: more fuel is required.
+    Range uses the current fuel flow and ground speed. When that range is short,
+    the suggested power assumes fuel flow scales with power. If even POWER_FLOOR
+    cannot cover the distance, `low` is set: more fuel is required.
     """
     blank = {"pwr": -1, "n1": 0, "rng": -1, "left": int(round(left_nm)) if left_nm > 0 else -1, "low": 0}
     if not all(math.isfinite(v) for v in sample[15:29]):
@@ -193,10 +182,7 @@ def endurance(sample, left_nm, speed):
             if floor_range + 0.5 < left_nm or need < POWER_FLOOR:
                 target, low = POWER_FLOOR, 1
             else:
-                # Highest whole-percent setting whose range still covers the route.
-                target = max(POWER_FLOOR, min(100, int(need)))
-                while target > POWER_FLOOR and rng * power / target + 1e-6 < left_nm:
-                    target -= 1
+                target = max(POWER_FLOOR, int(round(need)))
     return {
         "pwr": target,
         "n1": int(jet),
@@ -217,7 +203,7 @@ def telemetry(sample, plan=None):
         "hdg": round(hdg % 360, 2) % 360,
         "sel": round(selected % 360, 2) % 360,
         "dtk": round(track % 360, 2) % 360,
-        "wpt": flight_plan.gps_ident(sample[WAYPOINT]),
+        "wpt": "".join(c for c in text(sample[WAYPOINT]) if c.isprintable())[:10],
         "dist": round(max(0, meters) / 1852, 2),
         "gs": max(0, round(speed)),
         "alt": round(altitude),
@@ -226,8 +212,6 @@ def telemetry(sample, plan=None):
     packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
     # The first plan that matches where the aircraft is. Remaining distance is
     # then the whole route to the destination, not only the next fix.
-    # Route points stay on the saved plan, as in v2.5.15, so the magenta leg
-    # runs from the previous fix to the next fix instead of a live GPS stub.
     left = packet["dist"]
     for tracker in ([plan] if isinstance(plan, flight_plan.Tracker) else plan or ()):
         active = tracker.update(lat, lon) if tracker else None
@@ -309,7 +293,6 @@ def demo_sample(t):
             265, 12400, 1, 1, int(t / 3) % 2, int(t / 7) % 2,
             25.25, 55.36, (heading + 2) % 360, 3000 - t % 3000, 4000,
             1, 2, 82, 82, 0, 0, 70, 70, 0, 0, 380, 380, 0, 0,
-            0, 0, 0, 0, 0, 0,
             b"OMDB", b"Boeing 737", b"", b"")
 
 

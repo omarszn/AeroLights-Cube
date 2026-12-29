@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.22
+# AeroCube dashboard and recovery · v2.5.23 (v2.5.15 restored)
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -75,15 +75,15 @@ erase the device key or change the lights. The lights have their own IP and
 - Navigation uses 5, 10, 20, 40, 80, 160 or 320 NM (default 40). The inner
   arc is half range. With a flight plan loaded on the PC, the whole route
   inside the zoom area is drawn heading-up: the active leg in magenta, later
-  legs in white, every fix with a diamond and its name. The magenta leg runs
-  from the previous fix to the next fix on the saved plan, the same way
-  v2.5.15 drew it. When the next waypoint changes, the black background
-  flashes red 10 times. Top left shows the local clock. Bottom left shows
-  the next waypoint and, under it, the distance remaining to that fix, a slash,
-  and the distance left to the destination, in the same large figures as
-  altitude and ground speed, inset from the screen edge. Top right shows fuel on
-  board as a percentage of tank capacity (amber below 15%). Ground speed is on
-  the right, with altitude under it.
+  legs in white, every fix with a diamond and its name. The left side shows
+  the next waypoint and the distance remaining to it; top right shows fuel on
+  board as a percentage of tank capacity (amber below 15%). Top left shows the
+  engine power to set (`N1 78%` on jets, `PWR 65%` otherwise) and, under it,
+  how many NM the fuel can still fly out of the NM left to the destination.
+  The estimate uses the current fuel flow and ground speed. If the current
+  range is short, the power shown is the lower setting that would stretch the
+  fuel, assuming burn scales with power. If even about 40% power cannot cover
+  the distance, the top-left box blinks amber: more fuel is required.
 - The bridge reads the plan of the flight you started in MSFS (the sim writes
   it to `CustomFlight.FLT`), so there is nothing to download. Route changes
   made later in the aircraft's FMC are not visible to it. If that plan is
@@ -93,8 +93,7 @@ erase the device key or change the lights. The lights have their own IP and
   you pass with `--plan`). It prints the plan it uses. A plan more than
   100 NM from your aircraft is ignored. Without a plan the
   screen falls back to the simulator GPS: one magenta line along the desired
-  track and the next fix. MSFS often labels that GPS leg `ATC.`; the bridge
-  replaces that label with the planned fix, and the cube does not display `ATC`.
+  track and the GPS waypoint name (MSFS shows `ATC.` for its own ATC plan).
 - **App settings** holds the location, time, weather and simulator options.
   **System & updates** holds device information, diagnostics and maintenance.
 - **Auto-switch** moves the clock to navigation when a new simulator stream

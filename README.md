@@ -106,8 +106,8 @@ py Bridge\msfs_bridge.py --debug
 - `aerocube.local:4211`: JSON with `hdg`, `sel`, `dtk` (degrees), `wpt`,
   `dist` (NM), `gs` (kt), `alt` (ft), `fuel` (% of capacity, -1 unknown),
   `pwr` (power % to set), `n1` (1 when `pwr` is jet N1), `rng` (NM the fuel
-  can fly at the power now set), `left` (NM left on the route), `low` (1 when
-  fuel cannot reach),
+  can still fly), `left` (NM to the destination), `low` (1 when fuel cannot
+  reach),
   `nav`, `beacon`, `strobe` and `taxi`. With a flight plan, `rt` lists the
   route from the active leg's origin as heading-up x, y pairs in tenths of a
   NM and `rn` the matching fix names. Datagrams stay under 512 bytes.
