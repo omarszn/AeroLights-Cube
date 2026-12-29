@@ -59,6 +59,11 @@ struct Flight {
   char waypoint[11];
   bool lights[4];
   int8_t fuel = -1;          // percent of tank capacity, -1 when unknown
+  int8_t power = -1;         // N1 or throttle % to set, -1 unknown
+  bool n1 = false;           // power is jet N1, otherwise throttle percent
+  int16_t rangeNm = -1;      // NM still flyable at the current burn
+  int16_t leftNm = -1;       // NM remaining to the destination
+  bool fuelShort = false;    // range cannot cover leftNm even at low power
   // Flight plan from the active leg's origin onwards, heading-up, tenths of a NM.
   static constexpr int maxRoute = 16;
   uint8_t routeCount = 0;
@@ -272,6 +277,11 @@ void receiveFlight() {
     next.altitude = d["alt"];
     strlcpy(next.waypoint, d["wpt"].as<const char *>(), sizeof(next.waypoint));
     if (validNumber(d["fuel"], 0, 100)) next.fuel = d["fuel"].as<int>();
+    if (validNumber(d["pwr"], 0, 100)) next.power = d["pwr"].as<int>();
+    next.n1 = d["n1"] == 1;
+    if (validNumber(d["rng"], 0, 30000)) next.rangeNm = d["rng"].as<int>();
+    if (validNumber(d["left"], 0, 30000)) next.leftNm = d["left"].as<int>();
+    next.fuelShort = d["low"] == 1;
     // Optional route: x,y pairs plus one space-separated name per point.
     JsonArrayConst rt = d["rt"];
     const char *names = d["rn"] | "";

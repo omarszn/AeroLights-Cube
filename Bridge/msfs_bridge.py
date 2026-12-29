@@ -78,14 +78,30 @@ FIELDS = (
     ("PLANE_HEADING_DEGREES_TRUE", "Degrees", FLOAT64),
     ("FUEL_TOTAL_QUANTITY", "Gallons", FLOAT64),
     ("FUEL_TOTAL_CAPACITY", "Gallons", FLOAT64),
+    ("ENGINE_TYPE", "Number", FLOAT64),
+    ("NUMBER_OF_ENGINES", "Number", FLOAT64),
+    ("TURB_ENG_N1:1", "Percent", FLOAT64),
+    ("TURB_ENG_N1:2", "Percent", FLOAT64),
+    ("TURB_ENG_N1:3", "Percent", FLOAT64),
+    ("TURB_ENG_N1:4", "Percent", FLOAT64),
+    ("GENERAL_ENG_THROTTLE_LEVER_POSITION:1", "Percent", FLOAT64),
+    ("GENERAL_ENG_THROTTLE_LEVER_POSITION:2", "Percent", FLOAT64),
+    ("GENERAL_ENG_THROTTLE_LEVER_POSITION:3", "Percent", FLOAT64),
+    ("GENERAL_ENG_THROTTLE_LEVER_POSITION:4", "Percent", FLOAT64),
+    ("ENG_FUEL_FLOW_GPH:1", "Gallons per hour", FLOAT64),
+    ("ENG_FUEL_FLOW_GPH:2", "Gallons per hour", FLOAT64),
+    ("ENG_FUEL_FLOW_GPH:3", "Gallons per hour", FLOAT64),
+    ("ENG_FUEL_FLOW_GPH:4", "Gallons per hour", FLOAT64),
     ("GPS_WP_NEXT_ID", None, STRING64),
     ("TITLE", None, STRING256),
     ("ATC_TYPE", None, STRING64),
     ("ATC_MODEL", None, STRING64),
 )
-NUMBERS = 15                     # leading FLOAT64 fields
-WAYPOINT = 15                    # GPS_WP_NEXT_ID
-IDENTITY = slice(16, 19)         # TITLE, ATC_TYPE, ATC_MODEL
+NUMBERS = 29                     # leading FLOAT64 fields
+WAYPOINT = 29                    # GPS_WP_NEXT_ID
+IDENTITY = slice(30, 33)         # TITLE, ATC_TYPE, ATC_MODEL
+ENGINE_JET = 1
+POWER_FLOOR = 40                 # lowest power treated as able to stretch range
 PACKET_LIMIT = 508               # the cube drops datagrams of 512 bytes or more
 FORMATS = {FLOAT64: "d", STRING64: "64s", STRING256: "256s"}
 SAMPLE = struct.Struct("<" + "".join(FORMATS[kind] for _, _, kind in FIELDS))
@@ -130,12 +146,58 @@ def preset_for(identity):
     return "boeing"
 
 
+def _percent(value):
+    # Some aircraft report the throttle lever as 0-16383 rather than 0-100.
+    if value > 100.5:
+        value = value * 100 / 16383
+    return max(0.0, min(100.0, value))
+
+
+def endurance(sample, left_nm, speed):
+    """Power to set, range still flyable, and whether fuel cannot reach `left_nm`.
+
+    Range uses the current fuel flow and ground speed. When that range is short,
+    the suggested power assumes fuel flow scales with power. If even POWER_FLOOR
+    cannot cover the distance, `low` is set: more fuel is required.
+    """
+    blank = {"pwr": -1, "n1": 0, "rng": -1, "left": int(round(left_nm)) if left_nm > 0 else -1, "low": 0}
+    if not all(math.isfinite(v) for v in sample[15:29]):
+        return blank
+    engines = max(1, min(4, int(round(sample[16]))))
+    n1 = sample[17:21][:engines]
+    throttle = [_percent(v) for v in sample[21:25][:engines]]
+    flow = sum(max(0.0, v) for v in sample[25:29][:engines])
+    jet = int(round(sample[15])) == ENGINE_JET and max(n1) > 5
+    power = sum(n1 if jet else throttle) / engines
+    fuel = max(0.0, sample[13])
+    rng = fuel / flow * speed if flow > 0.5 and speed >= 40 else -1
+    target, low = -1, 0
+    if rng >= 0 and left_nm > 0 and power > 1:
+        if rng >= left_nm:
+            target = int(round(power))
+        else:
+            # Stretching range needs a lower burn. Below the floor, no setting is enough.
+            need = power * rng / left_nm
+            floor_range = rng * power / POWER_FLOOR
+            if floor_range + 0.5 < left_nm or need < POWER_FLOOR:
+                target, low = POWER_FLOOR, 1
+            else:
+                target = max(POWER_FLOOR, int(round(need)))
+    return {
+        "pwr": target,
+        "n1": int(jet),
+        "rng": int(round(rng)) if rng >= 0 else -1,
+        "left": int(round(left_nm)) if left_nm > 0 else -1,
+        "low": low,
+    }
+
+
 def telemetry(sample, plan=None):
     """Cube packet. With a matching flight plan, the next waypoint, its distance,
     the DTK and the visible route come from the plan instead of the sim's GPS."""
     hdg, selected, track, meters, speed, altitude = sample[:6]
-    lat, lon, true_heading, fuel, capacity = sample[10:NUMBERS]
-    if not all(math.isfinite(n) for n in sample[:NUMBERS]):
+    lat, lon, true_heading, fuel, capacity = sample[10:15]
+    if not all(math.isfinite(n) for n in sample[:15]):
         raise ValueError("Non-finite simulator value")
     packet = {
         "hdg": round(hdg % 360, 2) % 360,
@@ -148,13 +210,17 @@ def telemetry(sample, plan=None):
         "fuel": round(min(100, max(0, 100 * fuel / capacity))) if capacity > 0 else -1,
     }
     packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
-    # The first plan (SimBrief, then .PLN) that matches where the aircraft is.
+    # The first plan that matches where the aircraft is. Remaining distance is
+    # then the whole route to the destination, not only the next fix.
+    left = packet["dist"]
     for tracker in ([plan] if isinstance(plan, flight_plan.Tracker) else plan or ()):
         active = tracker.update(lat, lon) if tracker else None
         if active is not None:
             packet.update(flight_plan.route_fields(tracker.route, active, lat, lon, true_heading,
                                                    true_heading - hdg))
+            left = flight_plan.remaining_nm(tracker.route, active, lat, lon)
             break
+    packet.update(endurance(sample, left, max(0, speed)))
     return packet
 
 
@@ -226,6 +292,7 @@ def demo_sample(t):
     return (heading, 245, 233, 1852 * (18 - (t / 20) % 18),
             265, 12400, 1, 1, int(t / 3) % 2, int(t / 7) % 2,
             25.25, 55.36, (heading + 2) % 360, 3000 - t % 3000, 4000,
+            1, 2, 82, 82, 0, 0, 70, 70, 0, 0, 380, 380, 0, 0,
             b"OMDB", b"Boeing 737", b"", b"")
 
 

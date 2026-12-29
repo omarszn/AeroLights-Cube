@@ -238,7 +238,7 @@ function drawExample(){
   }
  }else if(app===1){
   const rng=Number(d.navRange)||40;
-  txt('FMS1',12,18,'#00ff66',14);txt('DTK211',12,38,'#ff4fd8',14);txt('62%',228,18,'#fff',14,'right');txt('FUEL',192,18,'#00dcff',12,'right');txt(`${rng} NM`,228,38,'#00ff66',14,'right');
+  txt('N1 82%',12,18,'#00ff66',13);txt('640/510',12,38,'#fff',13);txt('62%',228,18,'#fff',14,'right');txt('FUEL',192,18,'#00dcff',12,'right');txt(`${rng} NM`,228,38,'#00ff66',14,'right');
   txt('DESDI',12,120,'#ff4fd8',14);txt('13.7NM',12,140,'#fff',14);
   ctx.strokeStyle='#355066';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(120,178,128,-Math.PI*.82,-Math.PI*.18);ctx.stroke();
   ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(120,178,64,-Math.PI*.82,-Math.PI*.18);ctx.stroke();ctx.setLineDash([]);

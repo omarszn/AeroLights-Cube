@@ -186,6 +186,15 @@ class Tracker:
         return self.active
 
 
+def remaining_nm(route, active, lat, lon):
+    """Track distance still to fly: to the active fix, then along every later leg
+    to the destination airport."""
+    total = distance_bearing(lat, lon, *route[active][1:])[0]
+    for i in range(active, len(route) - 1):
+        total += distance_bearing(*route[i][1:], *route[i + 1][1:])[0]
+    return total
+
+
 def route_fields(route, active, lat, lon, true_heading, magvar):
     """Packet fields: next waypoint, distance, DTK and the visible route.
 

@@ -32,10 +32,11 @@ class FakeDispatch:
 
 def response(heading):
     # SDK layout independent of the bridge's format generator.
-    payload = struct.pack("<15d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
+    payload = struct.pack("<29d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
                           -1, 0, 1, 0, 25.25, 55.36, heading + 2, 1500, 4000,
+                          1, 2, 82, 81, 0, 0, 70, 70, 0, 0, 400, 400, 0, 0,
                           b"OMDB\0ignored", b"Airbus A321", b"", b"")
-    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 19) + payload
+    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 33) + payload
 
 
 PLN = """<?xml version="1.0" encoding="UTF-8"?>
@@ -55,10 +56,15 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(dll.requests, [(42, 1, 1, 0, 0)])
         packet = bridge.telemetry(sample)
         raw, switches = bridge.encode(packet, bridge.preset_for(sample[bridge.IDENTITY]), "aircraftlights")
-        self.assertEqual(json.loads(raw), {
+        body = json.loads(raw)
+        self.assertEqual({k: body[k] for k in body if k not in ("pwr", "n1", "rng", "left", "low")}, {
             "hdg": 226, "sel": 245, "dtk": 233, "wpt": "OMDB", "dist": 2,
             "gs": 260, "alt": 10000, "fuel": 38, "nav": 1, "beacon": 0, "strobe": 1, "taxi": 0,
         })
+        # 1500 gal at 800 gph and 260 kt is about 488 NM, far more than the 2 NM left.
+        self.assertEqual((body["n1"], body["low"], body["left"]), (1, 0, 2))
+        self.assertEqual(body["pwr"], 82)
+        self.assertGreater(body["rng"], 400)
         self.assertLess(len(raw), 512)
         self.assertEqual(switches, b"NAV=1 BCN=0 STR=1 ACFT=a320")
 
@@ -152,6 +158,34 @@ class BridgeTests(unittest.TestCase):
         self.assertNotIn("rt", no_plan)
         sample[14] = 0
         self.assertEqual(bridge.telemetry(sample)["fuel"], -1)
+
+    def test_endurance_suggests_power_and_flags_short_fuel(self):
+        sample = list(bridge.demo_sample(0))
+        # Plenty of fuel for a short GPS leg: hold the current N1.
+        ok = bridge.endurance(sample, 18, 265)
+        self.assertEqual((ok["n1"], ok["low"], ok["pwr"]), (1, 0, 82))
+        self.assertGreater(ok["rng"], 18)
+        # Same burn, destination farther than current range but reachable if power comes down.
+        sample[13] = 200          # gallons
+        short = bridge.endurance(sample, 90, 265)
+        self.assertEqual(short["low"], 0)
+        self.assertLess(short["pwr"], 82)
+        self.assertGreaterEqual(short["pwr"], bridge.POWER_FLOOR)
+        self.assertLess(short["rng"], 90)
+        # Destination beyond even the lowest usable power: more fuel is required.
+        dry = bridge.endurance(sample, 400, 265)
+        self.assertEqual((dry["low"], dry["pwr"]), (1, bridge.POWER_FLOOR))
+        # Slow or engines off: range is unknown and nothing is flagged short.
+        self.assertEqual(bridge.endurance(sample, 90, 10)["rng"], -1)
+        stopped = list(sample)
+        stopped[25:29] = [0, 0, 0, 0]
+        self.assertEqual(bridge.endurance(stopped, 90, 265)["low"], 0)
+
+    def test_remaining_distance_follows_the_route_to_the_destination(self):
+        route = flight_plan.parse_pln(PLN)[:3]
+        left = flight_plan.remaining_nm(route, 1, 25.50, 55.3644)
+        leg = flight_plan.distance_bearing(*route[1][1:], *route[2][1:])[0]
+        self.assertAlmostEqual(left, 15 + leg, delta=0.4)
 
     def test_msfs_flight_file_route(self):
         # Bytes as MSFS writes them: cp1252 degree sign, decimal minutes, pseudo fixes between real ones.
