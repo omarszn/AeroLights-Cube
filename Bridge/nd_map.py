@@ -18,7 +18,7 @@ import zlib
 
 SIZE = 200
 BYTES = 10000
-USER_AGENT = "AeroLights-Cube/2.5.34 (github.com/omarszn/AeroLights-Cube)"
+USER_AGENT = "AeroLights-Cube/2.5.35 (github.com/omarszn/AeroLights-Cube)"
 
 
 def fetch(url, timeout=12):
@@ -290,6 +290,31 @@ def _average_grids(grids):
     return bytes(sum(grid[i] for grid in grids) // count for i in range(4096))
 
 
+def _shift_grid(grid, north_cells, east_cells):
+    """Move a held north-up grid so it stays aligned after the aircraft moves."""
+    north, east = int(round(north_cells)), int(round(east_cells))
+    if north == 0 and east == 0:
+        return grid
+    shifted = bytearray(4096)
+    for y in range(64):
+        source_y = y - north
+        if source_y < 0 or source_y > 63:
+            continue
+        for x in range(64):
+            source_x = x - east
+            if 0 <= source_x <= 63:
+                shifted[y * 64 + x] = grid[source_y * 64 + source_x]
+    return bytes(shifted)
+
+
+def _hold_grid(previous, current):
+    held = []
+    for i in range(4096):
+        delta = current[i] - previous[i]
+        held.append(previous[i] if abs(delta) < 40 else previous[i] + delta // 4)
+    return bytes(held)
+
+
 def stable_grid(lat, lon, nm, altitude):
     """Average several simulator reads and hold the previous picture.
 
@@ -298,15 +323,25 @@ def stable_grid(lat, lon, nm, altitude):
     samples = [_sim_weather.grid(lat, lon, nm, altitude) for _ in range(4)]
     grid = _average_grids(samples)
     previous = _stable["grid"]
-    same_view = previous and _stable["nm"] == nm and abs(lat - _stable["lat"]) + abs(lon - _stable["lon"]) < 0.08
-    if same_view:
-        held = []
-        for i in range(4096):
-            delta = abs(grid[i] - previous[i])
-            held.append(previous[i] if delta < 48 else (previous[i] + grid[i]) // 2)
-        grid = bytes(held)
+    if previous and _stable["nm"] == nm:
+        span_lat = 2 * nm / 60
+        span_lon = 2 * nm / (60 * max(0.2, math.cos(math.radians(lat))))
+        previous = _shift_grid(previous, (lat - _stable["lat"]) / span_lat * 63,
+                               (lon - _stable["lon"]) / span_lon * 63)
+        grid = _hold_grid(previous, grid)
     _stable.update(grid=grid, lat=lat, lon=lon, nm=nm)
     return grid
+
+
+def weather_span(nm):
+    """Fetch a wider box than the screen so high sim rates can pan before a refresh."""
+    return min(320, max(nm, int(nm) * 2))
+
+
+def moved_nm(lat1, lon1, lat2, lon2):
+    north = (lat2 - lat1) * 60
+    east = (lon2 - lon1) * 60 * math.cos(math.radians(lat1))
+    return math.hypot(north, east)
 
 
 def render_radar(lat, lon, nm, altitude=3000):
@@ -379,15 +414,19 @@ class Surface:
                 continue
             lat, lon, speed, altitude, on_ground = sample
             nm = self._status_range(host)
-            # The cube already shifts the last upload as the aircraft moves.
-            moved = self.last is None or self.last[2] != nm or abs(lat - self.last[0]) + abs(lon - self.last[1]) > max(0.02, nm / 400)
-            stale = self.last is None or time.monotonic() - self.last[3] > 30
+            span = weather_span(nm)
+            # The cube pans inside the uploaded box. Refresh after part of that
+            # margin is used, so x8 and x16 do not pull a new picture every few seconds.
+            margin = max(4.0, (span - nm) / 3)
+            moved = (self.last is None or self.last[2] != nm or
+                     moved_nm(self.last[0], self.last[1], lat, lon) > margin)
+            stale = self.last is None or time.monotonic() - self.last[3] > 90
             if not moved and not stale:
                 continue
             try:
-                upload(host, render_radar(lat, lon, nm, altitude), lat, lon, nm)
-                self.last = (lat, lon, nm, time.monotonic())
-                print(f"Weather radar: {nm} NM around {lat:.3f},{lon:.3f}", flush=True)
+                upload(host, render_radar(lat, lon, span, altitude), lat, lon, span)
+                self.last = (lat, lon, nm, time.monotonic(), span)
+                print(f"Weather radar: {span} NM around {lat:.3f},{lon:.3f}", flush=True)
             except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
                 print(f"Weather radar: {exc}", flush=True)
                 time.sleep(8)

@@ -19,12 +19,13 @@ void center(const String &s, int y, uint16_t color, int font = 2) {
   text(s, 120, y, color, font, MC_DATUM);
 }
 // 20% larger than the 11 px navigation face.
-void figure(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM, bool bold = false) {
+void figure(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM, bool bold = false,
+            int num = 6, int den = 5) {
   const Smooth::Align align = datum == TR_DATUM ? Smooth::Align::Right :
                               datum == MC_DATUM ? Smooth::Align::Center : Smooth::Align::Left;
-  const int cap = Smooth::scaled(Smooth::tiny.cap, 6, 5);
-  Smooth::drawScaled(Smooth::tiny, s, x, y + cap / 2, color, align, 6, 5);
-  if (bold) Smooth::drawScaled(Smooth::tiny, s, x + 1, y + cap / 2, color, align, 6, 5);
+  const int cap = Smooth::scaled(Smooth::tiny.cap, num, den);
+  Smooth::drawScaled(Smooth::tiny, s, x, y + cap / 2, color, align, num, den);
+  if (bold) Smooth::drawScaled(Smooth::tiny, s, x + 1, y + cap / 2, color, align, num, den);
 }
 void showMessage(const String &title, const String &subtitle) {
   if (!displayReady) return;
@@ -175,31 +176,31 @@ void drawND(const Flight &data, bool on) {
   // Waypoint, ground speed and altitude share the bottom rows.
   const bool warn = on && data.fuelShort;
   const bool flash = warn && (frameMs / 400) % 2;
-  if (warn) gfx.drawRect(8, 136, 96, 48, flash ? AMBER : GRID);
+  if (warn) gfx.drawRect(8, 164, 88, 34, flash ? AMBER : GRID);
   const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
   char power[12] = "---";
   if (on && data.power >= 0)
     snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
-  figure(power, 12, 146, ink);
+  figure(power, 12, 168, ink);
   char reach[16] = "---/---";
   if (on && data.rangeNm >= 0 && data.leftNm >= 0)
     snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
-  figure(reach, 12, 158, warn ? ink : WHITE);
+  figure(reach, 12, 182, warn ? ink : WHITE);
   figure(viewRange==1 ? String("0.5") : viewRange==5 ? String("2.5") : String(viewRange/2),202,134,GREEN,MC_DATUM);
-  figure("ALT FT",228,201,CYAN,TR_DATUM);
-  figure(on ? String(data.altitude) : String("-----"), 227, 214, WHITE, TR_DATUM, true);
+  figure("ALT FT",228,198,CYAN,TR_DATUM);
+  figure(on ? String(data.altitude) : String("-----"), 227, 216, WHITE, TR_DATUM, true, 7, 5);
   if (!on) figure("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
   // Lift the aircraft so ground speed can sit between the waypoint and altitude.
   gfx.fillTriangle(120,156,117,185,123,185,WHITE);
   gfx.fillTriangle(120,167,103,177,137,177,WHITE);
   gfx.fillTriangle(120,180,113,186,127,186,WHITE);
-  figure("GS KT",120,201,CYAN,MC_DATUM);
+  figure("GS KT",120,198,CYAN,MC_DATUM);
   const String gs = on ? String(data.speed) : String("---");
-  figure(gs, 120, 214, WHITE, MC_DATUM, true);
+  figure(gs, 120, 216, WHITE, MC_DATUM, true, 7, 5);
   if (route) {
     String waypoint=data.waypoint;
-    figure(waypoint,12,201,PINK);
-    figure(String(data.distance,data.distance<100?1:0), 12, 214, WHITE, TL_DATUM, true);
+    figure(waypoint,12,198,PINK);
+    figure(String(data.distance,data.distance<100?1:0), 12, 216, WHITE, TL_DATUM, true, 7, 5);
   }
   drawNdBeam(data, on);
 }

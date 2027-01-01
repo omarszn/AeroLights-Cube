@@ -41,6 +41,26 @@ class NdMapTests(unittest.TestCase):
         third = bytes([120] * 4096)
         self.assertEqual(nd_map._average_grids([first, second, third])[0], 80)
 
+    def test_weather_hold_keeps_the_previous_shape(self):
+        previous = bytes([80] * 4096)
+        noisy = bytes([120] * 4096)
+        held = nd_map._hold_grid(previous, noisy)
+        self.assertEqual(held[0], 90)
+        close = nd_map._hold_grid(previous, bytes([100] * 4096))
+        self.assertEqual(close[0], 80)
+
+    def test_weather_box_is_wider_than_the_screen(self):
+        self.assertEqual(nd_map.weather_span(40), 80)
+        self.assertEqual(nd_map.weather_span(320), 320)
+        self.assertGreater(nd_map.moved_nm(25.0, 55.0, 25.1, 55.0), 5)
+
+    def test_held_weather_moves_with_the_aircraft(self):
+        grid = bytearray(4096)
+        grid[20 * 64 + 20] = 200
+        shifted = nd_map._shift_grid(bytes(grid), 2, -1)
+        self.assertEqual(shifted[22 * 64 + 19], 200)
+        self.assertEqual(shifted[20 * 64 + 20], 0)
+
     def test_isolated_weather_cells_are_smoothed_away(self):
         grid = bytearray(4096)
         grid[32 * 64 + 32] = 255

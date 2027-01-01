@@ -239,7 +239,7 @@ function drawExample(){
  }else if(app===1){
   const rng=Number(d.navRange)||40;
   txt(hm,12,18,'#fff',10);txt('62%',228,18,'#fff',10,'right');txt('FUEL',192,18,'#00dcff',10,'right');txt(`${rng} NM`,228,38,'#00ff66',10,'right');
-  txt('N1 82%',12,150,'#00ff66',10);txt('640/510',12,164,'#fff',10);
+  txt('N1 82%',12,172,'#00ff66',10);txt('640/510',12,186,'#fff',10);
   ctx.strokeStyle='#355066';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(120,178,128,-Math.PI*.82,-Math.PI*.18);ctx.stroke();
   ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(120,178,64,-Math.PI*.82,-Math.PI*.18);ctx.stroke();ctx.setLineDash([]);
   for(let a=-60;a<=60;a+=10){const r=(a-90)*Math.PI/180;ctx.strokeStyle='#9fb4c7';ctx.beginPath();ctx.moveTo(120+Math.cos(r)*122,178+Math.sin(r)*122);ctx.lineTo(120+Math.cos(r)*128,178+Math.sin(r)*128);ctx.stroke()}
@@ -250,9 +250,9 @@ function drawExample(){
   ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(98,112);ctx.lineTo(150,62);ctx.lineTo(206,0);ctx.stroke();
   fix(98,112,'#ff4fd8','DESDI');fix(150,62,'#fff','ITLAS');
   plane(120,170,0,1.5,'#fff');txt(String(rng/2),156,144,'#7b8a97',11);
-  txt('DESDI',12,205,'#ff4fd8',10);txt('13.7',12,220,'#fff',11);
-  txt('GS KT',120,205,'#00dcff',10,'center');txt('258',120,220,'#fff',11,'center');
-  txt('ALT FT',228,205,'#00dcff',10,'right');txt('12000',228,220,'#fff',11,'right');
+  txt('DESDI',12,202,'#ff4fd8',10);txt('13.7',12,222,'#fff',13);
+  txt('GS KT',120,202,'#00dcff',10,'center');txt('258',120,222,'#fff',13,'center');
+  txt('ALT FT',228,202,'#00dcff',10,'right');txt('12000',228,222,'#fff',13,'right');
  }else{
   const th=Number($('clockTheme').value??d.clockTheme)||0,st=d.icao||'OMSJ';
   if(th===2){

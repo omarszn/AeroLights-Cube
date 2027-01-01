@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.34
+# AeroCube dashboard and recovery · v2.5.35
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -83,11 +83,14 @@ erase the device key or change the lights. The lights have their own IP and
   and ground speed. If the current range is short, the power shown is the
   lower setting that would stretch the fuel, assuming burn scales with power.
   If even about 40% power cannot cover the distance, that box blinks amber:
-  more fuel is required. Along the bottom, the next waypoint and its distance
-  sit on the left, ground speed in the center, and altitude on the right, with
-  the same margin above the bottom edge. The beacon and strobe boxes are not drawn. While the bridge is running, the navigation screen also
+  more fuel is required. The power readout sits just above the next waypoint.
+  Along the bottom, the next waypoint and its distance sit on the left, ground
+  speed in the center, and altitude on the right. Those numbers are larger than
+  their titles and sit lower, with a gap under the titles. The beacon and strobe boxes are not drawn. While the bridge is running, the navigation screen also
   shows weather radar in green, yellow, and red, with the same sweeping beam
-  and fading trail as the ADS-B radar. A refresh keeps the previous returns on screen.
+  and fading trail as the ADS-B radar. The bridge uploads a wider weather box
+  than the selected range, and the cube pans that picture as the aircraft moves,
+  including at high simulation rates. A refresh keeps the previous returns on screen.
   Restart `msfs_bridge.py` after updating so the PC can send that radar.
 - The bridge reads the plan of the flight you started in MSFS (the sim writes
   it to `CustomFlight.FLT`), so there is nothing to download. Route changes
