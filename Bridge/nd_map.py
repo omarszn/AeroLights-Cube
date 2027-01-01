@@ -18,7 +18,7 @@ import zlib
 
 SIZE = 200
 BYTES = 10000
-USER_AGENT = "AeroLights-Cube/2.5.32 (github.com/omarszn/AeroLights-Cube)"
+USER_AGENT = "AeroLights-Cube/2.5.34 (github.com/omarszn/AeroLights-Cube)"
 
 
 def fetch(url, timeout=12):
@@ -282,12 +282,41 @@ def render_weather(lat, lon, nm, altitude=3000):
     return pack(levels)
 
 
+_stable = {"grid": None, "lat": 0.0, "lon": 0.0, "nm": 0}
+
+
+def _average_grids(grids):
+    count = len(grids)
+    return bytes(sum(grid[i] for grid in grids) // count for i in range(4096))
+
+
+def stable_grid(lat, lon, nm, altitude):
+    """Average several simulator reads and hold the previous picture.
+
+    A single cloud-state read changes shape even when the aircraft has not moved.
+    """
+    samples = [_sim_weather.grid(lat, lon, nm, altitude) for _ in range(4)]
+    grid = _average_grids(samples)
+    previous = _stable["grid"]
+    same_view = previous and _stable["nm"] == nm and abs(lat - _stable["lat"]) + abs(lon - _stable["lon"]) < 0.08
+    if same_view:
+        held = []
+        for i in range(4096):
+            delta = abs(grid[i] - previous[i])
+            held.append(previous[i] if delta < 48 else (previous[i] + grid[i]) // 2)
+        grid = bytes(held)
+    _stable.update(grid=grid, lat=lat, lon=lon, nm=nm)
+    return grid
+
+
 def render_radar(lat, lon, nm, altitude=3000):
-    """Prefer the simulator weather radar. Fall back to internet returns."""
+    """Prefer a stabilized simulator weather picture. Fall back only if needed."""
     try:
-        return render_cloud_weather(_sim_weather.grid(lat, lon, nm, altitude), nm)
+        return render_cloud_weather(stable_grid(lat, lon, nm, altitude), nm)
     except Exception:
         _sim_weather.close()
+        if _stable["grid"] and _stable["nm"] == nm:
+            return render_cloud_weather(_stable["grid"], nm)
         return render_weather(lat, lon, nm)
 
 
@@ -352,7 +381,7 @@ class Surface:
             nm = self._status_range(host)
             # The cube already shifts the last upload as the aircraft moves.
             moved = self.last is None or self.last[2] != nm or abs(lat - self.last[0]) + abs(lon - self.last[1]) > max(0.02, nm / 400)
-            stale = self.last is None or time.monotonic() - self.last[3] > 12
+            stale = self.last is None or time.monotonic() - self.last[3] > 30
             if not moved and not stale:
                 continue
             try:

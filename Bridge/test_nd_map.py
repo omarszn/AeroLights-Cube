@@ -35,6 +35,12 @@ class NdMapTests(unittest.TestCase):
         self.assertEqual(nd_map._cloud_level(0), 0)
         self.assertEqual(nd_map._cloud_level(200), 3)
 
+    def test_repeated_weather_reads_are_averaged(self):
+        first = bytes([40] * 4096)
+        second = bytes([80] * 4096)
+        third = bytes([120] * 4096)
+        self.assertEqual(nd_map._average_grids([first, second, third])[0], 80)
+
     def test_isolated_weather_cells_are_smoothed_away(self):
         grid = bytearray(4096)
         grid[32 * 64 + 32] = 255

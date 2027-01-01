@@ -19,11 +19,12 @@ void center(const String &s, int y, uint16_t color, int font = 2) {
   text(s, 120, y, color, font, MC_DATUM);
 }
 // 20% larger than the 11 px navigation face.
-void figure(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM) {
+void figure(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM, bool bold = false) {
   const Smooth::Align align = datum == TR_DATUM ? Smooth::Align::Right :
                               datum == MC_DATUM ? Smooth::Align::Center : Smooth::Align::Left;
   const int cap = Smooth::scaled(Smooth::tiny.cap, 6, 5);
   Smooth::drawScaled(Smooth::tiny, s, x, y + cap / 2, color, align, 6, 5);
+  if (bold) Smooth::drawScaled(Smooth::tiny, s, x + 1, y + cap / 2, color, align, 6, 5);
 }
 void showMessage(const String &title, const String &subtitle) {
   if (!displayReady) return;
@@ -185,20 +186,20 @@ void drawND(const Flight &data, bool on) {
     snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
   figure(reach, 12, 158, warn ? ink : WHITE);
   figure(viewRange==1 ? String("0.5") : viewRange==5 ? String("2.5") : String(viewRange/2),202,134,GREEN,MC_DATUM);
-  figure("ALT FT",228,194,CYAN,TR_DATUM);
-  figure(on ? String(data.altitude) : String("-----"), 227, 206, WHITE, TR_DATUM);
+  figure("ALT FT",228,201,CYAN,TR_DATUM);
+  figure(on ? String(data.altitude) : String("-----"), 227, 214, WHITE, TR_DATUM, true);
   if (!on) figure("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
   // Lift the aircraft so ground speed can sit between the waypoint and altitude.
   gfx.fillTriangle(120,156,117,185,123,185,WHITE);
   gfx.fillTriangle(120,167,103,177,137,177,WHITE);
   gfx.fillTriangle(120,180,113,186,127,186,WHITE);
-  figure("GS KT",120,194,CYAN,MC_DATUM);
+  figure("GS KT",120,201,CYAN,MC_DATUM);
   const String gs = on ? String(data.speed) : String("---");
-  figure(gs, 120, 206, WHITE, MC_DATUM);
+  figure(gs, 120, 214, WHITE, MC_DATUM, true);
   if (route) {
     String waypoint=data.waypoint;
-    figure(waypoint,12,194,PINK);
-    figure(String(data.distance,data.distance<100?1:0), 12, 206, WHITE);
+    figure(waypoint,12,201,PINK);
+    figure(String(data.distance,data.distance<100?1:0), 12, 214, WHITE, TL_DATUM, true);
   }
   drawNdBeam(data, on);
 }
