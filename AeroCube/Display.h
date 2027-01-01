@@ -18,35 +18,11 @@ void text(const String &s, int x, int y, uint16_t color, int font = 2, int datum
 void center(const String &s, int y, uint16_t color, int font = 2) {
   text(s, 120, y, color, font, MC_DATUM);
 }
-// 20 px digits: larger than the small face, smaller than the old 26 px face.
-int figureWidth(const String &s) {
-  int w = 0;
-  for (unsigned i = 0; i < s.length(); ++i) {
-    const char c = s[i];
-    w += c == '.' ? 8 : c == '/' ? 10 : Smooth::textWidth(Smooth::large, String(c));
-  }
-  return w;
-}
+// Half the previous 20 px digit face.
 void figure(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM) {
-  const int w = figureWidth(s);
-  if (datum == TR_DATUM) x -= w;
-  else if (datum == MC_DATUM) x -= w / 2;
-  const int cy = y + Smooth::large.cap / 2;
-  for (unsigned i = 0; i < s.length(); ++i) {
-    const char c = s[i];
-    if (c == '.') {
-      gfx.fillRect(x + 2, y + Smooth::large.cap - 3, 3, 3, color);
-      x += 8;
-    } else if (c == '/') {
-      gfx.drawLine(x + 1, y + Smooth::large.cap - 1, x + 8, y + 1, color);
-      gfx.drawLine(x + 2, y + Smooth::large.cap - 1, x + 9, y + 1, color);
-      x += 10;
-    } else {
-      const String glyph(c);
-      Smooth::draw(Smooth::large, glyph, x, cy, color);
-      x += Smooth::textWidth(Smooth::large, glyph);
-    }
-  }
+  const Smooth::Align align = datum == TR_DATUM ? Smooth::Align::Right :
+                              datum == MC_DATUM ? Smooth::Align::Center : Smooth::Align::Left;
+  Smooth::draw(Smooth::tiny, s, x, y + Smooth::tiny.cap / 2, color, align);
 }
 void showMessage(const String &title, const String &subtitle) {
   if (!displayReady) return;
@@ -133,7 +109,7 @@ void drawRoute(const Flight &data, int range) {
       if (l < boxes[b][2] && boxes[b][0] < l+w && t < boxes[b][3] && boxes[b][1] < t+16) clear = false;
     if (!clear) continue;
     boxes[drawn][0]=l; boxes[drawn][1]=t; boxes[drawn][2]=l+w; boxes[drawn][3]=t+16; ++drawn;
-    text(data.routeName[i],l,t,ink);
+    figure(data.routeName[i],l,t+2,ink);
   }
 }
 
@@ -191,9 +167,9 @@ void drawND(const Flight &data, bool on) {
   // Fuel on board as a share of total tank capacity; amber below 15%.
   const bool fuel = on && data.fuel >= 0;
   const String percent = fuel ? String(data.fuel)+"%" : String("---");
-  label(percent,228,13,fuel && data.fuel < 15 ? AMBER : WHITE,TR_DATUM);
-  text("FUEL",224-Instrument::width(percent),12,CYAN,2,TR_DATUM);
-  label(String(viewRange)+" NM",228,33,GREEN,TR_DATUM);
+  figure(percent,228,16,fuel && data.fuel < 15 ? AMBER : WHITE,TR_DATUM);
+  figure("FUEL",224-Smooth::textWidth(Smooth::tiny,percent),16,CYAN,TR_DATUM);
+  figure(String(viewRange)+" NM",228,34,GREEN,TR_DATUM);
   // Waypoint, ground speed and altitude share the bottom rows.
   const bool warn = on && data.fuelShort;
   const bool flash = warn && (frameMs / 400) % 2;
@@ -202,26 +178,25 @@ void drawND(const Flight &data, bool on) {
   char power[12] = "---";
   if (on && data.power >= 0)
     snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
-  text(power, 12, 140, ink, 2);
+  figure(power, 12, 146, ink);
   char reach[16] = "---/---";
   if (on && data.rangeNm >= 0 && data.leftNm >= 0)
     snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
   figure(reach, 12, 158, warn ? ink : WHITE);
-  label(viewRange==1 ? String("0.5") : viewRange==5 ? String("2.5") : String(viewRange/2),202,134,GREEN,MC_DATUM);
-  label("ALT FT",228,192,CYAN,TR_DATUM);
+  figure(viewRange==1 ? String("0.5") : viewRange==5 ? String("2.5") : String(viewRange/2),202,134,GREEN,MC_DATUM);
+  figure("ALT FT",228,194,CYAN,TR_DATUM);
   figure(on ? String(data.altitude) : String("-----"), 227, 206, WHITE, TR_DATUM);
-  if (!on) label("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
+  if (!on) figure("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
   // Lift the aircraft so ground speed can sit between the waypoint and altitude.
   gfx.fillTriangle(120,156,117,185,123,185,WHITE);
   gfx.fillTriangle(120,167,103,177,137,177,WHITE);
   gfx.fillTriangle(120,180,113,186,127,186,WHITE);
-  label("GS KT",120,192,CYAN,MC_DATUM);
+  figure("GS KT",120,194,CYAN,MC_DATUM);
   const String gs = on ? String(data.speed) : String("---");
   figure(gs, 120, 206, WHITE, MC_DATUM);
   if (route) {
     String waypoint=data.waypoint;
-    if (waypoint.length()>7) text(waypoint,12,190,PINK,2);
-    else label(waypoint,12,188,PINK);
+    figure(waypoint,12,194,PINK);
     figure(String(data.distance,data.distance<100?1:0), 12, 206, WHITE);
   }
 }
