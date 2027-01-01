@@ -37,6 +37,38 @@ inline void draw(const Face &face, const String &s, int x, int y, uint16_t color
     x+=g->advance;
   }
 }
+inline int scaled(int value, int num, int den) {
+  return (value * num + den / 2) / den;
+}
+inline int textWidth(const Face &face, const String &s, int num, int den) {
+  return scaled(textWidth(face, s), num, den);
+}
+inline void drawScaled(const Face &face, const String &s, int x, int y, uint16_t color,
+                       Align align, int num, int den) {
+  if (align==Align::Center) x-=textWidth(face,s,num,den)/2;
+  else if (align==Align::Right) x-=textWidth(face,s,num,den);
+  const int baseline=y+scaled(face.cap,num,den)/2;
+  for (unsigned i=0;i<s.length();++i) {
+    const Glyph *g=find(face,s[i]);
+    if (!g) continue;
+    const uint8_t *alpha=face.alpha+g->offset;
+    const int dw=max(1, scaled(g->w,num,den)), dh=max(1, scaled(g->h,num,den));
+    const int dx=scaled(g->dx,num,den), dy=scaled(g->dy,num,den);
+    for (int row=0;row<dh;row++) {
+      const int py=baseline-dy+row;
+      if (py<0 || py>=240) continue;
+      const int srcRow=min(g->h-1, row*den/num);
+      for (int col=0;col<dw;col++) {
+        const int srcCol=min(g->w-1, col*den/num);
+        const uint8_t a=alpha[srcRow*g->w+srcCol];
+        const int px=x+dx+col;
+        if (!a || px<0 || px>=240) continue;
+        gfx.drawPixel(px,py,a>=250 ? color : gfx.alphaBlend(a,color,gfx.readPixel(px,py)));
+      }
+    }
+    x+=scaled(g->advance,num,den);
+  }
+}
 }
 
 // Square instrument lettering, two physical pixels per stroke. Fixed pitch

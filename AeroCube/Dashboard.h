@@ -227,10 +227,9 @@ void receiveNdMap() {
     if (!ndWxBuild) ndWxBuild = static_cast<uint8_t *>(malloc(ndMapBytes));
     if (!ndWxBuild) return reject("Not enough RAM for weather radar",503);
     ndWxGot = 0;
-    ndMapLat = float(lat);
-    ndMapLon = float(lon);
-    ndMapRange = int(range);
-    ndWxReady = false;
+    ndBuildLat = float(lat);
+    ndBuildLon = float(lon);
+    ndBuildRange = int(range);
   } else if (offset != ndWxGot || !ndWxBuild) return reject("Bad weather strip",409);
   auto nibble=[](char c){ return c>='0' && c<='9'?c-'0':c>='a' && c<='f'?c-'a'+10:-1; };
   for (int i=0;i<1000;i++) {
@@ -242,8 +241,7 @@ void receiveNdMap() {
   if (ndWxGot == ndMapBytes) {
     if (!ndWx) ndWx = static_cast<uint8_t *>(malloc(ndMapBytes));
     if (!ndWx) return reject("Not enough RAM for weather radar",503);
-    memcpy(ndWx, ndWxBuild, ndMapBytes);
-    ndWxReady = true;
+    showNdWeather();
     dirty = true;
   }
   reply();

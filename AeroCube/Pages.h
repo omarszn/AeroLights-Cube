@@ -238,21 +238,21 @@ function drawExample(){
   }
  }else if(app===1){
   const rng=Number(d.navRange)||40;
-  txt(hm,12,18,'#fff',8);txt('62%',228,18,'#fff',8,'right');txt('FUEL',192,18,'#00dcff',8,'right');txt(`${rng} NM`,228,38,'#00ff66',8,'right');
-  txt('N1 82%',12,150,'#00ff66',8);txt('640/510',12,164,'#fff',8);
+  txt(hm,12,18,'#fff',10);txt('62%',228,18,'#fff',10,'right');txt('FUEL',192,18,'#00dcff',10,'right');txt(`${rng} NM`,228,38,'#00ff66',10,'right');
+  txt('N1 82%',12,150,'#00ff66',10);txt('640/510',12,164,'#fff',10);
   ctx.strokeStyle='#355066';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(120,178,128,-Math.PI*.82,-Math.PI*.18);ctx.stroke();
   ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(120,178,64,-Math.PI*.82,-Math.PI*.18);ctx.stroke();ctx.setLineDash([]);
   for(let a=-60;a<=60;a+=10){const r=(a-90)*Math.PI/180;ctx.strokeStyle='#9fb4c7';ctx.beginPath();ctx.moveTo(120+Math.cos(r)*122,178+Math.sin(r)*122);ctx.lineTo(120+Math.cos(r)*128,178+Math.sin(r)*128);ctx.stroke()}
   txt('21',74,72,'#fff',13,'center');txt('24',152,66,'#fff',13,'center');
-  ctx.strokeStyle='#fff';ctx.strokeRect(93,11,54,29);txt('226',120,26,'#fff',8,'center');
+  ctx.strokeStyle='#fff';ctx.strokeRect(93,11,54,29);txt('226',120,26,'#fff',10,'center');
   const fix=(x,y,c,n)=>{ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x+5,y);ctx.lineTo(x,y+5);ctx.lineTo(x-5,y);ctx.closePath();ctx.stroke();txt(n,x+8,y-6,c,12)};
   ctx.lineWidth=2;ctx.strokeStyle='#ff4fd8';ctx.beginPath();ctx.moveTo(128,200);ctx.lineTo(98,112);ctx.stroke();
   ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(98,112);ctx.lineTo(150,62);ctx.lineTo(206,0);ctx.stroke();
   fix(98,112,'#ff4fd8','DESDI');fix(150,62,'#fff','ITLAS');
   plane(120,170,0,1.5,'#fff');txt(String(rng/2),156,144,'#7b8a97',11);
-  txt('DESDI',12,198,'#ff4fd8',8);txt('13.7',12,212,'#fff',8);
-  txt('GS KT',120,198,'#00dcff',8,'center');txt('258',120,212,'#fff',8,'center');
-  txt('ALT FT',228,198,'#00dcff',8,'right');txt('12000',228,212,'#fff',8,'right');
+  txt('DESDI',12,198,'#ff4fd8',10);txt('13.7',12,212,'#fff',10);
+  txt('GS KT',120,198,'#00dcff',10,'center');txt('258',120,212,'#fff',10,'center');
+  txt('ALT FT',228,198,'#00dcff',10,'right');txt('12000',228,212,'#fff',10,'right');
  }else{
   const th=Number($('clockTheme').value??d.clockTheme)||0,st=d.icao||'OMSJ';
   if(th===2){

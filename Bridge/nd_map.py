@@ -18,7 +18,7 @@ import zlib
 
 SIZE = 200
 BYTES = 10000
-USER_AGENT = "AeroLights-Cube/2.5.30 (github.com/omarszn/AeroLights-Cube)"
+USER_AGENT = "AeroLights-Cube/2.5.32 (github.com/omarszn/AeroLights-Cube)"
 
 
 def fetch(url, timeout=12):
@@ -130,26 +130,65 @@ def _radar_path():
 
 
 def _cloud_level(value):
-    if value < 24:
+    if value < 48:
         return 0
-    if value < 100:
+    if value < 120:
         return 1
     if value < 180:
         return 2
     return 3
 
 
+def _smooth_grid(grid, passes=2):
+    cells = list(grid)
+    for _ in range(passes):
+        nxt = [0] * 4096
+        for y in range(64):
+            for x in range(64):
+                total = count = 0
+                for dy in range(-2, 3):
+                    yy = y + dy
+                    if yy < 0 or yy > 63:
+                        continue
+                    for dx in range(-2, 3):
+                        xx = x + dx
+                        if xx < 0 or xx > 63:
+                            continue
+                        total += cells[yy * 64 + xx]
+                        count += 1
+                nxt[y * 64 + x] = total // count
+        cells = nxt
+    return cells
+
+
+def _sample_grid(grid, x, y):
+    x = min(63.0, max(0.0, x))
+    y = min(63.0, max(0.0, y))
+    x0, y0 = int(x), int(y)
+    x1, y1 = min(63, x0 + 1), min(63, y0 + 1)
+    fx, fy = x - x0, y - y0
+    v00 = grid[y0 * 64 + x0]
+    v10 = grid[y0 * 64 + x1]
+    v01 = grid[y1 * 64 + x0]
+    v11 = grid[y1 * 64 + x1]
+    top = v00 + (v10 - v00) * fx
+    bot = v01 + (v11 - v01) * fx
+    return top + (bot - top) * fy
+
+
 def render_cloud_weather(grid, nm):
     """Turn the simulator 64x64 weather-radar grid into the cube overlay.
 
     Row 0 is the north edge of the requested box, column 0 is the west edge.
+    The raw cells are noisy, so they are blurred and scaled smoothly.
     """
+    cells = _smooth_grid(grid)
     levels = [0] * (SIZE * SIZE)
     for y in range(SIZE):
-        gy = min(63, y * 64 // SIZE)
+        gy = y * 63 / (SIZE - 1)
         for x in range(SIZE):
-            gx = min(63, x * 64 // SIZE)
-            levels[y * SIZE + x] = _cloud_level(grid[gy * 64 + gx])
+            gx = x * 63 / (SIZE - 1)
+            levels[y * SIZE + x] = _cloud_level(_sample_grid(cells, gx, gy))
     return pack(levels)
 
 
@@ -253,7 +292,7 @@ def render_radar(lat, lon, nm, altitude=3000):
 
 
 def upload(host, packed, lat, lon, nm):
-    for attempt in range(3):
+    for attempt in range(6):
         try:
             for offset in range(0, BYTES, 1000):
                 body = urllib.parse.urlencode({
@@ -274,7 +313,7 @@ def upload(host, packed, lat, lon, nm):
         except urllib.error.HTTPError as exc:
             if exc.code != 409 or attempt == 2:
                 raise
-            time.sleep(0.2)
+            time.sleep(1.0)
 
 
 class Surface:
@@ -285,6 +324,7 @@ class Surface:
         self.lock = threading.Lock()
         self.sample = None
         self.last = None
+        self.nav_range = 40
         threading.Thread(target=self._loop, daemon=True).start()
 
     def update(self, lat, lon, speed, altitude, on_ground):
@@ -295,9 +335,10 @@ class Surface:
         try:
             request = urllib.request.Request(f"http://{host}/status", headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(request, timeout=4) as response:
-                return int(json.loads(response.read()).get("navRange") or 40)
+                self.nav_range = int(json.loads(response.read()).get("navRange") or self.nav_range)
+                return self.nav_range
         except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError):
-            return 40
+            return self.nav_range
 
     def _loop(self):
         while True:
@@ -309,8 +350,9 @@ class Surface:
                 continue
             lat, lon, speed, altitude, on_ground = sample
             nm = self._status_range(host)
-            moved = self.last is None or self.last[2] != nm or abs(lat - self.last[0]) + abs(lon - self.last[1]) > 0.002
-            stale = self.last is None or time.monotonic() - self.last[3] > 8
+            # The cube already shifts the last upload as the aircraft moves.
+            moved = self.last is None or self.last[2] != nm or abs(lat - self.last[0]) + abs(lon - self.last[1]) > max(0.02, nm / 400)
+            stale = self.last is None or time.monotonic() - self.last[3] > 12
             if not moved and not stale:
                 continue
             try:

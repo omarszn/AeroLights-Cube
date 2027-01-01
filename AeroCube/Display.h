@@ -18,11 +18,12 @@ void text(const String &s, int x, int y, uint16_t color, int font = 2, int datum
 void center(const String &s, int y, uint16_t color, int font = 2) {
   text(s, 120, y, color, font, MC_DATUM);
 }
-// Half the previous 20 px digit face.
+// 20% larger than the 11 px navigation face.
 void figure(const String &s, int x, int y, uint16_t color, int datum = TL_DATUM) {
   const Smooth::Align align = datum == TR_DATUM ? Smooth::Align::Right :
                               datum == MC_DATUM ? Smooth::Align::Center : Smooth::Align::Left;
-  Smooth::draw(Smooth::tiny, s, x, y + Smooth::tiny.cap / 2, color, align);
+  const int cap = Smooth::scaled(Smooth::tiny.cap, 6, 5);
+  Smooth::drawScaled(Smooth::tiny, s, x, y + cap / 2, color, align, 6, 5);
 }
 void showMessage(const String &title, const String &subtitle) {
   if (!displayReady) return;
@@ -168,7 +169,7 @@ void drawND(const Flight &data, bool on) {
   const bool fuel = on && data.fuel >= 0;
   const String percent = fuel ? String(data.fuel)+"%" : String("---");
   figure(percent,228,16,fuel && data.fuel < 15 ? AMBER : WHITE,TR_DATUM);
-  figure("FUEL",224-Smooth::textWidth(Smooth::tiny,percent),16,CYAN,TR_DATUM);
+  figure("FUEL",224-Smooth::textWidth(Smooth::tiny,percent,6,5),16,CYAN,TR_DATUM);
   figure(String(viewRange)+" NM",228,34,GREEN,TR_DATUM);
   // Waypoint, ground speed and altitude share the bottom rows.
   const bool warn = on && data.fuelShort;
@@ -199,6 +200,7 @@ void drawND(const Flight &data, bool on) {
     figure(waypoint,12,194,PINK);
     figure(String(data.distance,data.distance<100?1:0), 12, 206, WHITE);
   }
+  drawNdBeam(data, on);
 }
 
 // Edge-to-edge scope: the map fills the panel and the beam sweeps to the

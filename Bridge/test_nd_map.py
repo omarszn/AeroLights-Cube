@@ -25,15 +25,21 @@ class NdMapTests(unittest.TestCase):
         self.assertEqual(packed[0], 0b11100100)
 
     def test_simulator_weather_grid_becomes_radar_returns(self):
-        grid = bytes([0] * 4096)
-        grid = bytearray(grid)
-        grid[0] = 200
-        grid[63] = 40
+        grid = bytearray(4096)
+        for y in range(8):
+            for x in range(8):
+                grid[y * 64 + x] = 220
         packed = nd_map.render_cloud_weather(bytes(grid), 20)
         self.assertEqual(len(packed), nd_map.BYTES)
         self.assertNotEqual(packed[0] & 3, 0)
         self.assertEqual(nd_map._cloud_level(0), 0)
         self.assertEqual(nd_map._cloud_level(200), 3)
+
+    def test_isolated_weather_cells_are_smoothed_away(self):
+        grid = bytearray(4096)
+        grid[32 * 64 + 32] = 255
+        packed = nd_map.render_cloud_weather(bytes(grid), 20)
+        self.assertEqual(sum(packed), 0)
 
     def test_png_reader_returns_rgba(self):
         pixels = bytes([10, 20, 30, 255, 40, 50, 60, 128])
