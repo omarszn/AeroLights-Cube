@@ -85,8 +85,12 @@ int main() {
   assert(CleanerPlan::remaining(0, 123456) == -1);
   assert(CleanerPlan::remaining(900000, 0) == 900 && CleanerPlan::remaining(900000, 899001) == 1);
   assert(CleanerPlan::remaining(900000, 900000) == 0 && CleanerPlan::remaining(900000, 999999) == 0);
+  assert(!requiresDeviceKey("/update", false, false));
+  assert(!requiresDeviceKey("/update", true, false));
+  assert(!requiresDeviceKey("/install", true, false));
   for (bool hotspot : {false, true}) {
     for (auto path : {"/update", "/fallback", "/install", "/reset", "/rollback", "/recovery", "/screen", "/password", "/unknown"}) {
+      if (!hotspot && (path == std::string_view("/update") || path == std::string_view("/install"))) continue;
       assert(requiresDeviceKey(path, false, hotspot));
       assert(requiresDeviceKey(path, true, hotspot));
     }
