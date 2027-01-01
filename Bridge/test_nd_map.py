@@ -1,0 +1,36 @@
+"""Offline checks for the navigation map packer. No network required."""
+
+import struct
+import unittest
+import zlib
+
+import nd_map
+
+
+def png_rgba(width, height, pixels):
+    raw = b"".join(b"\x00" + pixels[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" +
+            chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw)) +
+            chunk(b"IEND", b""))
+
+
+class NdMapTests(unittest.TestCase):
+    def test_view_range_closes_in_for_taxi_and_landing(self):
+        self.assertEqual(nd_map.view_range(True, 12, 40, 40), 1)
+        self.assertEqual(nd_map.view_range(False, 140, 1800, 40), 2)
+        self.assertEqual(nd_map.view_range(False, 260, 12000, 40), 40)
+
+    def test_pack_keeps_four_pixels_in_each_byte(self):
+        levels = [0, 1, 2, 3] + [0] * (nd_map.SIZE * nd_map.SIZE - 4)
+        packed = nd_map.pack(levels)
+        self.assertEqual(len(packed), nd_map.BYTES)
+        self.assertEqual(packed[0], 0b11100100)
+
+    def test_png_reader_returns_rgba(self):
+        pixels = bytes([10, 20, 30, 255, 40, 50, 60, 128])
+        width, height, rgba = nd_map._png_rgba(png_rgba(2, 1, pixels))
+        self.assertEqual((width, height), (2, 1))
+        self.assertEqual(bytes(rgba), pixels)

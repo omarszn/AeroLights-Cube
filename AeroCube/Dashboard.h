@@ -214,6 +214,46 @@ void receiveMap() {
   }
   reply();
 }
+void receiveNdMap() {
+  if (!editable()) return;
+  const bool weather = server.arg("layer") == "wx";
+  if (!weather && server.arg("layer") != "map") return reject("Bad map layer");
+  double offset, lat, lon, range;
+  if (!numberArg("offset",0,ndMapBytes-1000,offset,true)) return reject("Bad map offset");
+  String hex=server.arg("pixels");
+  if (hex.length()!=2000) return reject("Bad map data");
+  uint8_t *&build = weather ? ndWxBuild : ndMapBuild;
+  size_t &got = weather ? ndWxGot : ndMapGot;
+  if (offset == 0) {
+    if (!numberArg("lat",-85,85,lat) || !numberArg("lon",-180,180,lon) ||
+        !numberArg("range",1,320,range,true)) return reject("Bad map area");
+    if (!build) build = static_cast<uint8_t *>(malloc(ndMapBytes));
+    if (!build) return reject("Not enough RAM for airport map",503);
+    got = 0;
+    ndMapLat = float(lat);
+    ndMapLon = float(lon);
+    ndMapRange = int(range);
+    if (weather) ndWxReady = false;
+    else ndMapReady = false;
+  } else if (offset != got || !build) return reject("Bad map strip",409);
+  auto nibble=[](char c){ return c>='0' && c<='9'?c-'0':c>='a' && c<='f'?c-'a'+10:-1; };
+  for (int i=0;i<1000;i++) {
+    int a=nibble(hex[2*i]),b=nibble(hex[2*i+1]);
+    if (a<0 || b<0) return reject("Bad map data");
+    build[int(offset)+i]=uint8_t((a<<4)|b);
+  }
+  got = size_t(offset)+1000;
+  if (got == ndMapBytes) {
+    uint8_t *&shown = weather ? ndWx : ndMap;
+    if (!shown) shown = static_cast<uint8_t *>(malloc(ndMapBytes));
+    if (!shown) return reject("Not enough RAM for airport map",503);
+    memcpy(shown, build, ndMapBytes);
+    if (weather) ndWxReady = true;
+    else ndMapReady = true;
+    dirty = true;
+  }
+  reply();
+}
 void saveControls() {
   if (!editable()) return;
   double value;
@@ -500,6 +540,7 @@ void dashboardRoutes() {
     server.send_P(200,"text/javascript",MAP_SCRIPT);
   });
   server.on("/map",HTTP_POST,receiveMap);
+  server.on("/ndmap",HTTP_POST,receiveNdMap);
   server.on("/control",HTTP_POST,saveControls);
   server.on("/settings",HTTP_POST,saveSettings);
   server.on("/password",HTTP_POST,changePassword);

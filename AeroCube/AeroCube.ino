@@ -64,6 +64,9 @@ struct Flight {
   int16_t rangeNm = -1;      // NM still flyable at the current burn
   int16_t leftNm = -1;       // NM remaining to the destination
   bool fuelShort = false;    // range cannot cover leftNm even at low power
+  float lat = 0, lon = 0;
+  bool hasPos = false;
+  bool onGround = false;
   // Flight plan from the active leg's origin onwards, heading-up, tenths of a NM.
   static constexpr int maxRoute = 16;
   uint8_t routeCount = 0;
@@ -110,6 +113,7 @@ struct FrameGuard {
 };
 #include "Canvas.h"
 #include "RadarMap.h"
+#include "NdMap.h"
 
 uint32_t nextRadar;
 String radarStatus = "Idle";
@@ -282,6 +286,12 @@ void receiveFlight() {
     if (validNumber(d["rng"], 0, 30000)) next.rangeNm = d["rng"].as<int>();
     if (validNumber(d["left"], 0, 30000)) next.leftNm = d["left"].as<int>();
     next.fuelShort = d["low"] == 1;
+    if (validNumber(d["lat"], -85, 85) && validNumber(d["lon"], -180, 180)) {
+      next.lat = d["lat"];
+      next.lon = d["lon"];
+      next.hasPos = true;
+    }
+    next.onGround = d["gnd"] == 1;
     // Optional route: x,y pairs plus one space-separated name per point.
     JsonArrayConst rt = d["rt"];
     const char *names = d["rn"] | "";

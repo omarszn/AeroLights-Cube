@@ -32,11 +32,11 @@ class FakeDispatch:
 
 def response(heading):
     # SDK layout independent of the bridge's format generator.
-    payload = struct.pack("<29d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
+    payload = struct.pack("<30d64s256s64s64s", heading, 245, 233, 3704, 260, 10000,
                           -1, 0, 1, 0, 25.25, 55.36, heading + 2, 1500, 4000,
-                          1, 2, 82, 81, 0, 0, 70, 70, 0, 0, 400, 400, 0, 0,
+                          1, 2, 82, 81, 0, 0, 70, 70, 0, 0, 400, 400, 0, 0, 0,
                           b"OMDB\0ignored", b"Airbus A321", b"", b"")
-    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 33) + payload
+    return struct.pack("<10I", 40 + len(payload), 0, 9, 1, 0, 1, 0, 1, 1, 34) + payload
 
 
 PLN = """<?xml version="1.0" encoding="UTF-8"?>
@@ -59,7 +59,8 @@ class BridgeTests(unittest.TestCase):
         body = json.loads(raw)
         self.assertEqual({k: body[k] for k in body if k not in ("pwr", "n1", "rng", "left", "low")}, {
             "hdg": 226, "sel": 245, "dtk": 233, "wpt": "OMDB", "dist": 2,
-            "gs": 260, "alt": 10000, "fuel": 38, "nav": 1, "beacon": 0, "strobe": 1, "taxi": 0,
+            "gs": 260, "alt": 10000, "fuel": 38, "lat": 25.25, "lon": 55.36, "gnd": 0,
+            "nav": 1, "beacon": 0, "strobe": 1, "taxi": 0,
         })
         # 1500 gal at 800 gph and 260 kt is about 488 NM, far more than the 2 NM left.
         self.assertEqual((body["n1"], body["low"], body["left"]), (1, 0, 2))

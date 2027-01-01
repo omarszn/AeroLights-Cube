@@ -239,7 +239,7 @@ function drawExample(){
  }else if(app===1){
   const rng=Number(d.navRange)||40;
   txt(hm,12,18,'#fff',16);txt('62%',228,18,'#fff',14,'right');txt('FUEL',192,18,'#00dcff',12,'right');txt(`${rng} NM`,228,38,'#00ff66',14,'right');
-  txt('DESDI',12,120,'#ff4fd8',14);txt('13.7NM',12,140,'#fff',14);
+  txt('N1 82%',12,118,'#00ff66',13);txt('640/510',12,136,'#fff',13);
   ctx.strokeStyle='#355066';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(120,178,128,-Math.PI*.82,-Math.PI*.18);ctx.stroke();
   ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(120,178,64,-Math.PI*.82,-Math.PI*.18);ctx.stroke();ctx.setLineDash([]);
   for(let a=-60;a<=60;a+=10){const r=(a-90)*Math.PI/180;ctx.strokeStyle='#9fb4c7';ctx.beginPath();ctx.moveTo(120+Math.cos(r)*122,178+Math.sin(r)*122);ctx.lineTo(120+Math.cos(r)*128,178+Math.sin(r)*128);ctx.stroke()}
@@ -252,7 +252,7 @@ function drawExample(){
   plane(120,178,0,1.5,'#fff');txt(String(rng/2),156,144,'#7b8a97',11);
   txt('GS KT',228,150,'#00dcff',12,'right');txt('258',228,168,'#fff',16,'right');
   txt('ALT FT',228,194,'#00dcff',12,'right');txt('12000',228,212,'#fff',16,'right');
-  txt('N1 82%',12,200,'#00ff66',13);txt('640/510',12,218,'#fff',13);
+  txt('DESDI',12,198,'#ff4fd8',16);txt('13.7',12,220,'#fff',16);
  }else{
   const th=Number($('clockTheme').value??d.clockTheme)||0,st=d.icao||'OMSJ';
   if(th===2){

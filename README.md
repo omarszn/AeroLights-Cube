@@ -107,8 +107,9 @@ py Bridge\msfs_bridge.py --debug
   `dist` (NM), `gs` (kt), `alt` (ft), `fuel` (% of capacity, -1 unknown),
   `pwr` (power % to set), `n1` (1 when `pwr` is jet N1), `rng` (NM the fuel
   can still fly), `left` (NM to the destination), `low` (1 when fuel cannot
-  reach),
-  `nav`, `beacon`, `strobe` and `taxi`. With a flight plan, `rt` lists the
+  reach), `lat`, `lon`, `gnd` (1 on the ground),
+  `nav`, `beacon`, `strobe` and `taxi`. The bridge also uploads a north-up
+  airport map and weather radar to `/ndmap` while it is running. With a flight plan, `rt` lists the
   route from the active leg's origin as heading-up x, y pairs in tenths of a
   NM and `rn` the matching fix names. Datagrams stay under 512 bytes.
   The lights rig has no physical taxi channel. `--lights-format csv` is

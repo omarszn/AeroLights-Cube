@@ -76,8 +76,8 @@ String localClock() {
 }
 // Flight plan legs inside the zoom area: the active leg magenta, later legs
 // white, each fix with a small diamond and its name. Kept above the bottom strip.
-void drawRoute(const Flight &data) {
-  const float scale = float(NavScale::arcRadius) / cfg.navRange / 10;  // pixels per 0.1 NM
+void drawRoute(const Flight &data, int range) {
+  const float scale = float(NavScale::arcRadius) / range / 10;  // pixels per 0.1 NM
   auto px = [&](int i) { return 120 + data.routeX[i]*scale; };
   auto py = [&](int i) { return 180 - data.routeY[i]*scale; };
   for (int i = 0; i+1 < data.routeCount; ++i) {
@@ -112,6 +112,8 @@ void drawND(const Flight &data, bool on) {
   bool route = on && data.waypoint[0];
   const bool plan = on && data.routeCount >= 2;
   float hdg = on ? data.heading : 0;
+  const int viewRange = ndViewRange(data, on);
+  drawNdSurface(data, on, viewRange);
   for (int a = -90; a < 90; ++a) {
     for (int r : {outer/2, outer})
       gfx.drawLine(arcX(a,r), arcY(a,r), arcX(a+1,r), arcY(a+1,r), r == outer ? WHITE : GRID);
@@ -126,12 +128,12 @@ void drawND(const Flight &data, bool on) {
       gfx.drawLine(arcX(bug,outer), arcY(bug,outer), arcX(edge,outer+7), arcY(edge,outer+7), CYAN);
       spoke(edge, outer-4, outer+7, CYAN);
     }
-    if (plan) drawRoute(data);
+    if (plan) drawRoute(data, viewRange);
     else if (route) {
       float a = remainderf(data.track - hdg, 360);
       // The bridge supplies distance and desired track, not a geographic
       // waypoint bearing. Show remaining leg length along the DTK line.
-      int leg=NavScale::distancePixels(data.distance,cfg.navRange);
+      int leg=NavScale::distancePixels(data.distance,viewRange);
       int end=leg<0 ? outer : leg;
       spoke(a, 0, end, PINK);
       gfx.drawLine(121,180,arcX(a,end)+1,arcY(a,end),PINK);
@@ -161,15 +163,21 @@ void drawND(const Flight &data, bool on) {
   const String percent = fuel ? String(data.fuel)+"%" : String("---");
   label(percent,228,13,fuel && data.fuel < 15 ? AMBER : WHITE,TR_DATUM);
   text("FUEL",224-Instrument::width(percent),12,CYAN,2,TR_DATUM);
-  label(String(cfg.navRange)+" NM",228,33,GREEN,TR_DATUM);
-  if (route) {
-    // Next waypoint and the distance remaining to it.
-    String waypoint=data.waypoint;
-    if (waypoint.length()>7) text(waypoint,12,113,PINK);
-    else label(waypoint,12,114,PINK);
-    label(String(data.distance,data.distance<100?1:0)+"NM",12,134,WHITE);
-  }
-  label(cfg.navRange==5 ? String("2.5") : String(cfg.navRange/2),202,134,GREEN,MC_DATUM);
+  label(String(viewRange)+" NM",228,33,GREEN,TR_DATUM);
+  // Power and fuel range sit where the next waypoint used to be.
+  const bool warn = on && data.fuelShort;
+  const bool flash = warn && (frameMs / 400) % 2;
+  if (warn) gfx.drawRect(8, 108, 82, 42, flash ? AMBER : GRID);
+  const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
+  char power[12] = "---";
+  if (on && data.power >= 0)
+    snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
+  text(power, 12, 112, ink);
+  char reach[16] = "---/---";
+  if (on && data.rangeNm >= 0 && data.leftNm >= 0)
+    snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
+  text(reach, 12, 130, warn ? ink : WHITE);
+  label(viewRange==1 ? String("0.5") : viewRange==5 ? String("2.5") : String(viewRange/2),202,134,GREEN,MC_DATUM);
   // Ground speed above altitude, both on the right. Altitude sits where the
   // beacon and strobe boxes used to be.
   label("GS KT",228,148,CYAN,TR_DATUM);
@@ -180,19 +188,13 @@ void drawND(const Flight &data, bool on) {
   gfx.fillTriangle(120,164,117,193,123,193,WHITE);
   gfx.fillTriangle(120,175,103,185,137,185,WHITE);
   gfx.fillTriangle(120,188,113,194,127,194,WHITE);
-  // Bottom left: power to set, then NM still flyable out of NM left to the runway.
-  const bool warn = on && data.fuelShort;
-  const bool flash = warn && (frameMs / 400) % 2;
-  if (warn) gfx.drawRect(8, 192, 82, 42, flash ? AMBER : GRID);
-  const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
-  char power[12] = "---";
-  if (on && data.power >= 0)
-    snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
-  text(power, 12, 196, ink);
-  char reach[16] = "---/---";
-  if (on && data.rangeNm >= 0 && data.leftNm >= 0)
-    snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
-  text(reach, 12, 214, warn ? ink : WHITE);
+  // Next waypoint and distance, stacked like GS and ALT.
+  if (route) {
+    String waypoint=data.waypoint;
+    if (waypoint.length()>6) text(waypoint,12,196,PINK);
+    else text(waypoint,12,192,PINK,4);
+    text(String(data.distance,data.distance<100?1:0),12,214,WHITE,4);
+  }
 }
 
 // Edge-to-edge scope: the map fills the panel and the beam sweeps to the

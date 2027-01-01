@@ -12,6 +12,7 @@ import time
 from contextlib import contextmanager
 
 import flight_plan
+import nd_map
 
 
 ENABLE_AIRCRAFT_LIGHTS = True
@@ -92,14 +93,16 @@ FIELDS = (
     ("ENG_FUEL_FLOW_GPH:2", "Gallons per hour", FLOAT64),
     ("ENG_FUEL_FLOW_GPH:3", "Gallons per hour", FLOAT64),
     ("ENG_FUEL_FLOW_GPH:4", "Gallons per hour", FLOAT64),
+    ("SIM_ON_GROUND", "Bool", FLOAT64),
     ("GPS_WP_NEXT_ID", None, STRING64),
     ("TITLE", None, STRING256),
     ("ATC_TYPE", None, STRING64),
     ("ATC_MODEL", None, STRING64),
 )
-NUMBERS = 29                     # leading FLOAT64 fields
-WAYPOINT = 29                    # GPS_WP_NEXT_ID
-IDENTITY = slice(30, 33)         # TITLE, ATC_TYPE, ATC_MODEL
+NUMBERS = 30                     # leading FLOAT64 fields
+WAYPOINT = 30                    # GPS_WP_NEXT_ID
+IDENTITY = slice(31, 34)         # TITLE, ATC_TYPE, ATC_MODEL
+ON_GROUND = 29
 ENGINE_JET = 1
 POWER_FLOOR = 40                 # lowest power treated as able to stretch range
 PACKET_LIMIT = 508               # the cube drops datagrams of 512 bytes or more
@@ -208,6 +211,9 @@ def telemetry(sample, plan=None):
         "gs": max(0, round(speed)),
         "alt": round(altitude),
         "fuel": round(min(100, max(0, 100 * fuel / capacity))) if capacity > 0 else -1,
+        "lat": round(lat, 5),
+        "lon": round(lon, 5),
+        "gnd": int(bool(sample[ON_GROUND])) if math.isfinite(sample[ON_GROUND]) else 0,
     }
     packet.update(zip(LIGHT_KEYS, (int(bool(v)) for v in sample[6:10])))
     # The first plan that matches where the aircraft is. Remaining distance is
@@ -292,7 +298,7 @@ def demo_sample(t):
     return (heading, 245, 233, 1852 * (18 - (t / 20) % 18),
             265, 12400, 1, 1, int(t / 3) % 2, int(t / 7) % 2,
             25.25, 55.36, (heading + 2) % 360, 3000 - t % 3000, 4000,
-            1, 2, 82, 82, 0, 0, 70, 70, 0, 0, 380, 380, 0, 0,
+            1, 2, 82, 82, 0, 0, 70, 70, 0, 0, 380, 380, 0, 0, 0,
             b"OMDB", b"Boeing 737", b"", b"")
 
 
@@ -365,9 +371,13 @@ def run(args, sim, sock, cube, lights):
     last_log = -math.inf
     last_bits = last_identity = None
     preset = "boeing"
+    surface = nd_map.Surface(cube) if cube else None
     while True:
         now = time.monotonic()
         sample = demo_sample(now - start) if args.demo else read_sample(sim)
+        if surface and sample is not None and all(math.isfinite(n) for n in sample[10:12]):
+            ground = bool(sample[ON_GROUND]) if math.isfinite(sample[ON_GROUND]) else sample[4] < 40
+            surface.update(sample[10], sample[11], max(0, sample[4]), sample[5], ground)
         plans = [source.current() for source in getattr(args, "plans", ())]
         try:
             packet = telemetry(sample, plans) if sample is not None else None
