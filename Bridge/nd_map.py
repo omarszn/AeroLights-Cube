@@ -18,7 +18,7 @@ import zlib
 
 SIZE = 200
 BYTES = 10000
-USER_AGENT = "AeroLights-Cube/2.5.35 (github.com/omarszn/AeroLights-Cube)"
+USER_AGENT = "AeroLights-Cube/2.5.36 (github.com/omarszn/AeroLights-Cube)"
 
 
 def fetch(url, timeout=12):

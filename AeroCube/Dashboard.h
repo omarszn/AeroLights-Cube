@@ -150,6 +150,7 @@ void sendStatus() {
   d["navRange"] = cfg.navRange;
   d["radarColor"] = cfg.radarColor;
   d["mapDim"] = cfg.mapDim;
+  d["ndWeather"] = cfg.ndWeather;
   d["clockTheme"] = cfg.clockTheme;
   d["map"] = mapPixels != nullptr;
   d["generation"] = mapGeneration;
@@ -266,6 +267,10 @@ void saveControls() {
     cfg.mapDim = value == 1;
     prefs.putBool("mapDim",cfg.mapDim);
     dirty = true;
+  } else if (numberArg("ndWeather",0,1,value,true)) {
+    cfg.ndWeather = value == 1;
+    prefs.putBool("ndWeather",cfg.ndWeather);
+    dirty = true;
   } else if (numberArg("sensitivity",0,2,value,true)) {
     cfg.sensitivity = uint8_t(value);
     prefs.putUChar("sensitivity",cfg.sensitivity);
@@ -376,7 +381,7 @@ void uploadChunk() {
   HTTPUpload &u = server.upload();
   if (u.status == UPLOAD_FILE_START) {
     if (webBusy) return stopUpload("Select a single application image");
-    if (!adminLogin() || server.header("X-AeroCube")!="1") return;
+    if ((setupMode && !adminLogin()) || server.header("X-AeroCube")!="1") return;
     if (updateBusy() || rebooting) { uploadError = "Updater busy"; return; }
     uploadError = "";
     long bytes = server.header("X-Size").toInt();

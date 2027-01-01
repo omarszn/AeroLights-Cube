@@ -85,13 +85,13 @@ void drawNdWeather(const Flight &data, int range) {
 }
 
 void drawNdBeam(const Flight &data, bool on) {
-  if (!on || !data.hasPos || !ndWxReady) return;
+  if (!cfg.ndWeather || !on || !data.hasPos || !ndWxReady) return;
   const float angle = ndBeamAngle();
   const int sx = lroundf(256 * sinf(angle)), sy = -lroundf(256 * cosf(angle));
   gfx.drawLine(120, 180, 120 + sx * NavScale::arcRadius / 256, 180 + sy * NavScale::arcRadius / 256, 0xAFE5);
 }
 
 void drawNdSurface(const Flight &data, bool on, int range) {
-  if (!on || !data.hasPos || !ndWxReady) return;
+  if (!cfg.ndWeather || !on || !data.hasPos || !ndWxReady) return;
   drawNdWeather(data, range);
 }

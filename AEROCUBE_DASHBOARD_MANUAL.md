@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.35
+# AeroCube dashboard and recovery · v2.5.36
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -19,12 +19,11 @@ compatibility and arrange a stock backup and wired recovery before a first insta
    view telemetry, location and diagnostics, change controls and settings, and
    check for updates. Use a trusted network only. The dashboard uses plain HTTP.
 
-**Maintenance** still requires `admin` and the **device key**, not your home
-Wi-Fi password. This includes the manual updater, installing a GitHub release,
-recovery and Wi-Fi reset. On v2.0.1, use those credentials to open the dashboard
+Firmware updates on the home network do not ask for a password. Recovery and
+Wi-Fi reset still require `admin` and the **device key**. On v2.0.1, use those credentials to open the dashboard
 and install the new version. Updating can overwrite the original factory image.
 
-**Changing the password:** open **System & updates → Admin password**, enter
+**Changing the password:** open **System → Admin password**, enter
 the current password and a new one twice (8–20 letters or digits). It is saved
 to the cube's flash and survives restarts, firmware updates and Reset Wi-Fi.
 The same password signs you in to maintenance pages, protects the setup
@@ -88,7 +87,8 @@ erase the device key or change the lights. The lights have their own IP and
   speed in the center, and altitude on the right. Those numbers are larger than
   their titles and sit lower, with a gap under the titles. The beacon and strobe boxes are not drawn. While the bridge is running, the navigation screen also
   shows weather radar in green, yellow, and red, with the same sweeping beam
-  and fading trail as the ADS-B radar. The bridge uploads a wider weather box
+  and fading trail as the ADS-B radar. **Weather radar** on the dashboard turns
+  that overlay on or off. The bridge uploads a wider weather box
   than the selected range, and the cube pans that picture as the aircraft moves,
   including at high simulation rates. A refresh keeps the previous returns on screen.
   Restart `msfs_bridge.py` after updating so the PC can send that radar.

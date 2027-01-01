@@ -44,6 +44,7 @@ struct Settings {
   uint8_t radarColor = 0;
   uint8_t clockTheme = 0;
   bool mapDim = false;
+  bool ndWeather = true;
   int navRange = NavScale::defaultNm;
   bool autoSwitch = true;
   uint32_t timeout = 30;
@@ -174,6 +175,7 @@ void loadSettings() {
   cfg.radarColor = prefs.getUChar("radarColor",0);
   if (cfg.radarColor>3) cfg.radarColor=0;
   cfg.mapDim = prefs.getBool("mapDim",false);
+  cfg.ndWeather = prefs.getBool("ndWeather",true);
   cfg.clockTheme = prefs.getUChar("clockTheme",0);
   if (cfg.clockTheme>2) cfg.clockTheme=0;
   int range=prefs.getInt("navRange",NavScale::defaultNm);

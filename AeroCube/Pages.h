@@ -96,38 +96,55 @@ $('join').onsubmit=async e=>{
 
 static const char DASHBOARD_PAGE[] PROGMEM = R"AC(
 <style>
-body{background:#0a0e14;--card:#121923;--border:#293542;--muted:#a0afc0;--accent:#5ed2fc}
-main{max-width:850px;margin:clamp(6px,4vh,54px) auto}
-header{margin-bottom:22px}h1{display:flex;gap:10px;align-items:center;font-size:24px}
-svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-h1 svg{color:var(--accent);width:32px;height:32px}
-.deck{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:22px;align-items:center;border-radius:18px}
-.display{background:#070a0e;border:1px solid #263646;border-radius:14px;padding:14px;min-width:0;text-align:center}
+html,body{height:100%;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;padding:10px 16px;background:#0d1117}
+.shell{width:100%;max-width:1180px;height:100%;max-height:860px;display:flex;flex-direction:column;gap:9px;overflow:auto;min-height:0}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-shrink:0}
+.topbar-left{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+h1{font-size:1.12rem;margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sub{font-size:.73rem;color:var(--muted)}
+.sys-panel{width:300px;max-width:100%;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.sys-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sys-ver{font-size:.72rem;color:var(--muted)}.sys-ver strong{color:var(--text)}
+.sys-head a{color:#58a6ff;font-size:.72rem;font-weight:600;text-decoration:none}
+.sys-panel button{padding:7px 10px;font-size:.72rem}
+svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.deck{flex:1;min-height:0;display:grid;grid-template-columns:1.08fr 1fr;gap:11px;overflow:hidden}
+.display{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;min-width:0;text-align:center;display:flex;flex-direction:column;min-height:0}
 .display .row{font:600 11px/1.5 monospace;letter-spacing:1.1px;color:var(--muted);text-transform:uppercase}
-#mode{color:#66e7ac}.display canvas{display:block;width:min(100%,312px);aspect-ratio:1;margin:14px auto;background:black;border-radius:10px}
+#mode{color:#66e7ac}.display canvas{display:block;width:min(100%,340px);aspect-ratio:1;margin:10px auto;background:#000;border-radius:8px;border:1px solid var(--border)}
 #screenInfo{font-size:13px;color:var(--muted);min-height:1.5em}
-.app{display:flex;align-items:center;gap:14px;padding:12px 15px;text-align:left;background:#101620;border-radius:10px}
-.app b{font-size:15px;display:block}.app small{font-weight:400}.app svg{color:var(--muted)}
-.app[aria-pressed=true]{background:#10293a;border-color:#4ac7fb}.app[aria-pressed=true] svg,output{color:var(--accent)}
+.controls{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;overflow:auto;min-height:0}
+.app{display:flex;align-items:center;gap:14px;padding:10px 12px;text-align:left;background:#0d1117;border-radius:8px}
+.app b{font-size:14px;display:block}.app small{font-weight:400}.app svg{color:var(--muted)}
+.app[aria-pressed=true]{background:#10293a;border-color:#4ac7fb}.app[aria-pressed=true] svg{color:var(--accent)}
 .app[data-live=true]:after{content:'ON CUBE';font:600 10px monospace;color:#6ee6b0;margin-left:auto;letter-spacing:.06em}
-button.primary{background:#6dd7fc;color:#071823;padding:12px}button.primary:disabled{opacity:.68}
 .zoom{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;gap:8px}
 .zoom button{font-size:22px;line-height:20px;padding:8px}.zoom b{font:600 15px monospace}
-details{margin-top:12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
-summary{cursor:pointer;font-weight:600;padding:15px 18px}summary small{float:right;font-weight:400}
-details>.stack{padding:0 18px 18px}output:empty{display:none}#mapInfo{font-size:12px}
-@media(max-width:680px){.deck{grid-template-columns:1fr;gap:16px;padding:12px}.display canvas{width:min(100%,240px);margin:8px auto}
-header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:10px}summary small{font-size:12px}}
+details{margin-top:0;border:1px solid var(--border);border-radius:10px;background:var(--card);flex-shrink:0}
+summary{cursor:pointer;font-weight:600;padding:10px 14px}summary small{float:right;font-weight:400}
+details>.stack,details>form{padding:0 14px 14px}output:empty{display:none}#mapInfo{font-size:12px}
+@media(max-width:860px){html,body{height:auto;overflow:auto}body{align-items:flex-start;padding:12px}
+.shell{max-height:none;height:auto;overflow:visible}.topbar{flex-direction:column}.sys-panel{width:100%}
+.deck{grid-template-columns:1fr;overflow:visible}.display canvas{width:min(100%,240px)}}
 </style>
-<main><header><h1><svg viewBox="0 0 24 24"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 10.2l10-5.5"/></svg>AeroCube</h1>
-<span id="link" class="badge">Connecting…</span></header>
-<div class="card deck">
+<div class="shell">
+<div class="topbar">
+<div class="topbar-left"><h1>AeroCube <span id="link" class="badge">Connecting…</span></h1>
+<span class="sub">MSFS 2024 navigation, ADS-B radar and clock</span></div>
+<div class="sys-panel">
+<div class="sys-head"><div class="sys-ver">Version <strong id="version">…</strong></div><a href="/update">Settings</a></div>
+<button id="check">Check for updates</button>
+<button class="primary" id="install" disabled>Update</button>
+<progress id="bar" max="100" hidden></progress><output id="update"></output>
+</div></div>
+<div class="deck">
 <section class="display">
 <div class="row"><span id="mode">Connecting</span><span>240 × 240</span></div>
 <canvas id="screen" width="240" height="240" aria-label="AeroCube screen preview"></canvas>
 <div id="screenInfo">Waiting for the cube…</div>
 </section>
-<section class="stack">
+<section class="controls stack">
 <h2>Choose a display</h2>
 <button class="app" id="app3" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2M12 2v1M12 21v1M2 12h1M21 12h1"/></svg>
 <span><b>Aviation clock</b><small id="weather">Local time &amp; weather</small></span></button>
@@ -143,6 +160,7 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <small id="mapInfo"></small>
 <small><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · Flightradar24 / adsb.fi</small>
 </div></div>
+<div id="ndTools" hidden><label class="row">Weather radar<input id="ndWeather" type="checkbox"></label></div>
 <div id="clockTools" hidden><label>Clock face<select id="clockTheme"><option value="0">Aviator (square watch)</option><option value="1">Pilot (luminous dial)</option><option value="2">Glass cockpit</option></select></label></div>
 <button id="apply" class="primary" disabled>Show on cube</button>
 <label><span class="row">Brightness <output id="level"></output></span><input id="brightness" type="range" min="1" max="100" disabled></label>
@@ -163,11 +181,11 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <label>AircraftLights host<input name="lights" id="lights" maxlength="64" placeholder="aircraftlights.local"></label>
 <a id="companion" hidden target="_blank" rel="noopener">Open AircraftLights ↗</a>
 <button class="primary" id="save" disabled>Save settings</button><output id="saved"></output></form></details>
-<details><summary>System &amp; updates <small id="version">—</small></summary><div class="stack">
+<details><summary>System <small>Cleaner, password &amp; Wi-Fi</small></summary><div class="stack">
 <div class="row"><span class="muted">Local IP</span><span id="ip">—</span></div>
 <div class="row"><span class="muted">Startup app</span><span id="startup">—</span></div>
 <div class="row"><span class="muted">Time sync</span><span id="ntp">—</span></div>
-<small>Firmware installation, recovery and Wi-Fi reset require admin and the device key shown at startup.</small>
+<small>Firmware updates do not ask for the device key. Recovery and Wi-Fi reset still do.</small>
 <hr><h2>Screen cleaner</h2>
 <small>Clears faint ghosting (image retention) from long-running static screens by filling the display with solid colour, without any text. Tap the top of the cube to stop early.</small>
 <div class="pair"><label>Mode<select id="cleanMode"><option value="0">Color cycle (white → red → green → blue)</option><option value="1">Solid white</option></select></label>
@@ -182,12 +200,8 @@ header{margin:6px 0 14px}.stack{gap:9px}.app{padding:8px 12px}.display{padding:1
 <label>New password (8–20 letters or digits)<input id="pwNew" type="password" autocomplete="new-password" minlength="8" maxlength="20" pattern="[A-Za-z0-9]{8,20}" required></label>
 <label>Repeat new password<input id="pwRepeat" type="password" autocomplete="new-password" minlength="8" maxlength="20" required></label>
 <button class="primary" id="pwSave">Change password</button><output id="pwState" aria-live="polite"></output></form>
-<hr><h2>GitHub Online Updater</h2><small>)AC" GITHUB_REPO R"AC( · latest release</small>
-<button id="check">Check for Updates</button>
-<button class="primary" id="install" disabled>Install Latest from GitHub</button>
-<progress id="bar" max="100" hidden></progress><output id="update"></output>
 <hr><div class="pair"><a class="btn" href="/update">Manual update (.bin)</a><a class="btn" href="/diagnostics">Diagnostics</a></div>
-<button class="danger" id="reset">Reset Wi-Fi</button></div></details></main>
+<button class="danger" id="reset">Reset Wi-Fi</button></div></details></div>
 <script src="/map.js"></script>
 <script>
 let device,selected,editing=false,updating=false,changing=false,attemptedMap=0;
@@ -313,6 +327,7 @@ function selection(){
  $('zoomTools').hidden=selected===3;
  $('radarTools').hidden=selected!==2;
  $('clockTools').hidden=selected!==3;
+ $('ndTools').hidden=selected!==1;
  const nav=selected===1,range=nav?d.navRange:d.radius;
  $('in').disabled=changing||d.installing||range<=(nav?5:1);
  $('out').disabled=changing||d.installing||range>=(nav?320:250);
@@ -346,6 +361,7 @@ async function refreshStatus(){
  if(device&&device.radius!==d.radius)$('radius').value=d.radius;
  device=d;
  for(const id of ['radarColor','mapDim','clockTheme'])if(document.activeElement!==$(id))$(id).value=String(Number(d[id]));
+ if(document.activeElement!==$('ndWeather'))$('ndWeather').checked=d.ndWeather!==false;
  put('link','● Connected');$('link').classList.add('on');
  put('nav',d.live?`HDG ${String(d.hdg).padStart(3,'0')} · ${d.gs} kt · ${d.alt} ft`:'Simulator offline');
  put('weather',`${d.icao||'Local'} · ${d.weather}`);
@@ -378,6 +394,7 @@ async function poll(){
 $('radarColor').onchange=e=>control({radarColor:e.target.value});
 $('mapDim').onchange=e=>control({mapDim:e.target.value});
 $('clockTheme').onchange=e=>control({clockTheme:e.target.value});
+$('ndWeather').onchange=e=>control({ndWeather:e.target.checked?'1':'0'});
 async function control(body){
  changing=true;selection();
  try{await api('/control',body);await refreshStatus();put('controls','')}catch(e){put('controls',e.message)}
