@@ -152,20 +152,7 @@ void drawND(const Flight &data, bool on) {
       }
     }
   }
-  // Top left: power to set, then NM still flyable out of NM left to the runway.
-  // The box blinks only when even a low power setting cannot make the distance.
-  const bool warn = on && data.fuelShort;
-  const bool flash = warn && (frameMs / 400) % 2;
-  if (warn) gfx.drawRect(8, 7, 82, 42, flash ? AMBER : GRID);
-  const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
-  char power[12] = "---";
-  if (on && data.power >= 0)
-    snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
-  text(power, 12, 12, ink);
-  char reach[16] = "---/---";
-  if (on && data.rangeNm >= 0 && data.leftNm >= 0)
-    snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
-  text(reach, 12, 30, warn ? ink : WHITE);
+  text(localClock(), 12, 12, WHITE, 4);
   gfx.drawRect(93,11,54,29,WHITE);
   center(on ? bearing(hdg) : String("---"),25,WHITE,4);
   gfx.fillTriangle(116,40,124,40,120,46,WHITE);
@@ -183,24 +170,29 @@ void drawND(const Flight &data, bool on) {
     label(String(data.distance,data.distance<100?1:0)+"NM",12,134,WHITE);
   }
   label(cfg.navRange==5 ? String("2.5") : String(cfg.navRange/2),202,134,GREEN,MC_DATUM);
-  label("GS KT",12,157,CYAN);
-  text(on ? String(data.speed) : String("---"),12,173,WHITE,4);
-  label("ALT FT",228,157,CYAN,TR_DATUM);
-  text(on ? String(data.altitude) : String("-----"),227,173,WHITE,4,TR_DATUM);
+  // Ground speed above altitude, both on the right. Altitude sits where the
+  // beacon and strobe boxes used to be.
+  label("GS KT",228,148,CYAN,TR_DATUM);
+  text(on ? String(data.speed) : String("---"),227,162,WHITE,4,TR_DATUM);
+  label("ALT FT",228,192,CYAN,TR_DATUM);
+  text(on ? String(data.altitude) : String("-----"),227,206,WHITE,4,TR_DATUM);
   if (!on) label("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
   gfx.fillTriangle(120,164,117,193,123,193,WHITE);
   gfx.fillTriangle(120,175,103,185,137,185,WHITE);
   gfx.fillTriangle(120,188,113,194,127,194,WHITE);
-  // Local time bottom left; beacon and strobe indicators on the right.
-  label(localClock(),12,208,WHITE);
-  const char *labels[] = {"BCN","STRB"};
-  for (int i = 0; i < 2; ++i) {
-    bool lit = on && data.lights[i+1];  // flight.lights is nav, beacon, strobe, taxi
-    int x=121+i*56;
-    if (lit) gfx.fillRect(x,204,51,23,GREEN);
-    else gfx.drawRect(x,204,51,23,GRID);
-    label(labels[i],x+25,215,lit ? TFT_BLACK : DIM,MC_DATUM);
-  }
+  // Bottom left: power to set, then NM still flyable out of NM left to the runway.
+  const bool warn = on && data.fuelShort;
+  const bool flash = warn && (frameMs / 400) % 2;
+  if (warn) gfx.drawRect(8, 192, 82, 42, flash ? AMBER : GRID);
+  const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
+  char power[12] = "---";
+  if (on && data.power >= 0)
+    snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
+  text(power, 12, 196, ink);
+  char reach[16] = "---/---";
+  if (on && data.rangeNm >= 0 && data.leftNm >= 0)
+    snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
+  text(reach, 12, 214, warn ? ink : WHITE);
 }
 
 // Edge-to-edge scope: the map fills the panel and the beam sweeps to the

@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.23 (v2.5.15 restored)
+# AeroCube dashboard and recovery · v2.5.24
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -78,12 +78,14 @@ erase the device key or change the lights. The lights have their own IP and
   legs in white, every fix with a diamond and its name. The left side shows
   the next waypoint and the distance remaining to it; top right shows fuel on
   board as a percentage of tank capacity (amber below 15%). Top left shows the
-  engine power to set (`N1 78%` on jets, `PWR 65%` otherwise) and, under it,
-  how many NM the fuel can still fly out of the NM left to the destination.
-  The estimate uses the current fuel flow and ground speed. If the current
-  range is short, the power shown is the lower setting that would stretch the
-  fuel, assuming burn scales with power. If even about 40% power cannot cover
-  the distance, the top-left box blinks amber: more fuel is required.
+  local clock. Bottom left shows the engine power to set (`N1 78%` on jets,
+  `PWR 65%` otherwise) and, under it, how many NM the fuel can still fly out
+  of the NM left to the destination. The estimate uses the current fuel flow
+  and ground speed. If the current range is short, the power shown is the
+  lower setting that would stretch the fuel, assuming burn scales with power.
+  If even about 40% power cannot cover the distance, the bottom-left box
+  blinks amber: more fuel is required. Ground speed is on the right, with
+  altitude under it. The beacon and strobe boxes are not drawn.
 - The bridge reads the plan of the flight you started in MSFS (the sim writes
   it to `CustomFlight.FLT`), so there is nothing to download. Route changes
   made later in the aircraft's FMC are not visible to it. If that plan is
