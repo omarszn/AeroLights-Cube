@@ -18,16 +18,22 @@ def png_rgba(width, height, pixels):
 
 
 class NdMapTests(unittest.TestCase):
-    def test_view_range_closes_in_for_taxi_and_landing(self):
-        self.assertEqual(nd_map.view_range(True, 12, 40, 40), 1)
-        self.assertEqual(nd_map.view_range(False, 140, 1800, 40), 2)
-        self.assertEqual(nd_map.view_range(False, 260, 12000, 40), 40)
-
     def test_pack_keeps_four_pixels_in_each_byte(self):
         levels = [0, 1, 2, 3] + [0] * (nd_map.SIZE * nd_map.SIZE - 4)
         packed = nd_map.pack(levels)
         self.assertEqual(len(packed), nd_map.BYTES)
         self.assertEqual(packed[0], 0b11100100)
+
+    def test_simulator_weather_grid_becomes_radar_returns(self):
+        grid = bytes([0] * 4096)
+        grid = bytearray(grid)
+        grid[0] = 200
+        grid[63] = 40
+        packed = nd_map.render_cloud_weather(bytes(grid), 20)
+        self.assertEqual(len(packed), nd_map.BYTES)
+        self.assertNotEqual(packed[0] & 3, 0)
+        self.assertEqual(nd_map._cloud_level(0), 0)
+        self.assertEqual(nd_map._cloud_level(200), 3)
 
     def test_png_reader_returns_rgba(self):
         pixels = bytes([10, 20, 30, 255, 40, 50, 60, 128])

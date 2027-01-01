@@ -1,10 +1,11 @@
-"""Airport map and weather radar for the cube navigation screen.
+"""Weather radar for the cube navigation screen.
 
 The bridge rasterizes a north-up 200x200 picture around the aircraft and
-uploads it to the cube. OpenFreeMap supplies runways and taxiways; RainViewer
-supplies precipitation. The cube rotates the picture heading-up.
+uploads it to the cube. The simulator weather radar is preferred; RainViewer
+is the fallback. The cube rotates the picture heading-up.
 """
 
+import ctypes as ct
 import json
 import math
 import struct
@@ -17,7 +18,7 @@ import zlib
 
 SIZE = 200
 BYTES = 10000
-USER_AGENT = "AeroLights-Cube/2.5.25 (github.com/omarszn/AeroLights-Cube)"
+USER_AGENT = "AeroLights-Cube/2.5.30 (github.com/omarszn/AeroLights-Cube)"
 
 
 def fetch(url, timeout=12):
@@ -26,228 +27,11 @@ def fetch(url, timeout=12):
         return response.read()
 
 
-def view_range(on_ground, speed, altitude, nav_range):
-    if on_ground or speed < 40:
-        return 1
-    if altitude < 2500 and speed < 180:
-        return 2
-    return nav_range
-
-
 def pack(levels):
     packed = bytearray(BYTES)
     for i, level in enumerate(levels):
         packed[i >> 2] |= (level & 3) << ((i & 3) * 2)
     return bytes(packed)
-
-
-class _Reader:
-    def __init__(self, buf):
-        self.buf = buf
-        self.pos = 0
-
-    def read(self):
-        value = shift = 0
-        while self.pos < len(self.buf):
-            byte = self.buf[self.pos]
-            self.pos += 1
-            value |= (byte & 127) << shift
-            if byte < 128:
-                return value
-            shift += 7
-            if shift > 63:
-                break
-        raise ValueError("Bad vector tile")
-
-    def each(self, fn):
-        while self.pos < len(self.buf):
-            key = self.read()
-            field, wire = key >> 3, key & 7
-            if wire == 0:
-                fn(field, self.read())
-            elif wire == 2:
-                length = self.read()
-                end = self.pos + length
-                if end > len(self.buf):
-                    raise ValueError("Short vector tile")
-                fn(field, self.buf[self.pos:end])
-                self.pos = end
-            elif wire in (1, 5):
-                self.pos += wire
-            else:
-                raise ValueError("Unknown vector tile encoding")
-
-
-def _project(lat, lon, span, z, x, y, extent, i, j):
-    n = 2 ** z
-    origin = math.radians(lat)
-    merc_y = n * (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2
-    # Tile-local mercator back to a local east/north offset, then to pixels.
-    a = math.atan(math.sinh(math.pi * (1 - 2 * (y + j / extent) / n)))
-    b = (x + i / extent - n * (lon + 180) / 360) * 2 * math.pi / n
-    e = math.sin(b) * math.cos(a)
-    u = math.cos(origin) * math.sin(a) - math.sin(origin) * math.cos(a) * math.cos(b)
-    length = math.hypot(e, u)
-    dot = math.sin(origin) * math.sin(a) + math.cos(origin) * math.cos(a) * math.cos(b)
-    scale = 100 * math.atan2(length, dot) / (span * length) if length else 0
-    return 100 + scale * e, 100 - scale * u
-
-
-def _draw_tile(canvas, buf, lat, lon, span, z, x, y):
-    layers = []
-
-    def layer_field(field, value):
-        if field == 3:
-            layers.append(value)
-
-    _Reader(buf).each(layer_field)
-    for layer in layers:
-        name, extent, features = "", 4096, []
-
-        def meta(field, value, name_box=None):
-            nonlocal name, extent
-            if field == 1:
-                name = value.decode("utf-8", "replace")
-            elif field == 2:
-                features.append(value)
-            elif field == 5:
-                extent = value
-
-        _Reader(layer).each(meta)
-        if name not in ("water", "waterway", "transportation", "aeroway", "landuse", "boundary"):
-            continue
-        for feature in features:
-            kind, geometry = 0, b""
-
-            def geom(field, value):
-                nonlocal kind, geometry
-                if field == 3:
-                    kind = value
-                elif field == 4:
-                    geometry = value
-
-            _Reader(feature).each(geom)
-            if not geometry or kind not in (2, 3):
-                continue
-            reader = _Reader(geometry)
-            points, i, j = [], 0, 0
-
-            def delta():
-                value = reader.read()
-                return (value >> 1) ^ -(value & 1)
-
-            try:
-                while reader.pos < len(geometry):
-                    command = reader.read()
-                    op, count = command & 7, command >> 3
-                    if op == 7:
-                        if points:
-                            canvas.append((name, kind, points))
-                            points = []
-                        continue
-                    if op not in (1, 2):
-                        raise ValueError("Bad geometry")
-                    if op == 1 and points:
-                        canvas.append((name, kind, points))
-                        points = []
-                    for _ in range(count):
-                        i += delta()
-                        j += delta()
-                        points.append(_project(lat, lon, span, z, x, y, extent, i, j))
-            except ValueError:
-                continue
-            if points:
-                canvas.append((name, kind, points))
-
-
-def _paint(shapes):
-    # 0 empty, 1 ground, 2 pavement, 3 runway/taxiway.
-    level = [1] * (SIZE * SIZE)
-
-    def plot(x, y, value):
-        if 0 <= x < SIZE and 0 <= y < SIZE:
-            level[y * SIZE + x] = max(level[y * SIZE + x], value)
-
-    def line(a, b, value, width):
-        x0, y0 = a
-        x1, y1 = b
-        steps = max(1, int(max(abs(x1 - x0), abs(y1 - y0))))
-        for step in range(steps + 1):
-            x = x0 + (x1 - x0) * step / steps
-            y = y0 + (y1 - y0) * step / steps
-            for dx in range(-width, width + 1):
-                for dy in range(-width, width + 1):
-                    plot(int(round(x)) + dx, int(round(y)) + dy, value)
-
-    def fill(points, value):
-        if len(points) < 3:
-            return
-        ys = [p[1] for p in points]
-        for y in range(max(0, int(min(ys))), min(SIZE, int(max(ys)) + 1)):
-            nodes = []
-            j = len(points) - 1
-            for i, (x, py) in enumerate(points):
-                xj, yj = points[j]
-                if (py < y and yj >= y) or (yj < y and py >= y):
-                    nodes.append(x + (y - py) / (yj - py) * (xj - x) if yj != py else x)
-                j = i
-            nodes.sort()
-            for left, right in zip(nodes[0::2], nodes[1::2]):
-                for x in range(max(0, int(left)), min(SIZE, int(right) + 1)):
-                    plot(x, y, value)
-
-    for name, kind, points in shapes:
-        if name == "water":
-            value = 0
-        elif name == "aeroway":
-            value = 3
-        elif name in ("transportation", "landuse"):
-            value = 2
-        else:
-            value = 1
-        if kind == 3:
-            fill(points, value)
-        width = 1 if name == "aeroway" else 0
-        for start, end in zip(points, points[1:]):
-            line(start, end, 3 if name == "aeroway" else value, width)
-    return level
-
-
-_tile_url = None
-
-
-def _vector_url():
-    global _tile_url
-    if _tile_url:
-        return _tile_url
-    meta = json.loads(fetch("https://tiles.openfreemap.org/planet"))
-    url = meta["tiles"][0]
-    if not url.startswith("https://tiles.openfreemap.org/"):
-        raise ValueError("Unexpected map host")
-    _tile_url = url
-    return url
-
-
-def render_map(lat, lon, nm):
-    span = nm / 3440.065
-    origin = math.radians(lat)
-    if abs(origin) + span > math.radians(85):
-        raise ValueError("Outside map coverage")
-    z = max(0, min(14, round(math.log2(math.pi * math.cos(origin) / span))))
-    n = 2 ** z
-    mid = n * (lon + 180) / 360
-    dx = n * math.asin(min(1, math.sin(span) / max(0.01, math.cos(origin)))) / (2 * math.pi)
-    def tile_y(a):
-        return n * (1 - math.asinh(math.tan(a)) / math.pi) / 2
-    url = _vector_url()
-    shapes = []
-    y0, y1 = math.floor(tile_y(origin + span)), math.floor(tile_y(origin - span))
-    x0, x1 = math.floor(mid - dx), math.floor(mid + dx)
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            tile = fetch(url.replace("{z}", str(z)).replace("{x}", str((x + n) % n)).replace("{y}", str(y)))
-            _draw_tile(shapes, tile, lat, lon, span, z, (x + n) % n, y)
-    return pack(_paint(shapes))
 
 
 def _png_rgba(data):
@@ -345,14 +129,95 @@ def _radar_path():
     return _radar["path"]
 
 
-def render_weather(lat, lon, nm):
+def _cloud_level(value):
+    if value < 24:
+        return 0
+    if value < 100:
+        return 1
+    if value < 180:
+        return 2
+    return 3
+
+
+def render_cloud_weather(grid, nm):
+    """Turn the simulator 64x64 weather-radar grid into the cube overlay.
+
+    Row 0 is the north edge of the requested box, column 0 is the west edge.
+    """
+    levels = [0] * (SIZE * SIZE)
+    for y in range(SIZE):
+        gy = min(63, y * 64 // SIZE)
+        for x in range(SIZE):
+            gx = min(63, x * 64 // SIZE)
+            levels[y * SIZE + x] = _cloud_level(grid[gy * 64 + gx])
+    return pack(levels)
+
+
+class SimWeather:
+    """Own SimConnect link so the flight loop is not blocked by radar reads."""
+
+    def __init__(self):
+        self.dll = None
+        self.handle = ct.c_void_p()
+        self.request = 80
+
+    def close(self):
+        if self.dll and self.handle:
+            self.dll.Close(self.handle)
+        self.dll = None
+        self.handle = ct.c_void_p()
+
+    def open(self):
+        if self.dll and self.handle:
+            return
+        from SimConnect import SimConnect
+        sim = SimConnect(auto_connect=False)
+        dll, handle = sim.dll, sim.hSimConnect
+        dll.GetNextDispatch.argtypes = [ct.c_void_p, ct.POINTER(ct.c_void_p), ct.POINTER(ct.c_uint32)]
+        dll.GetNextDispatch.restype = ct.c_long
+        dll.Open(ct.byref(handle), b"AeroCube weather radar", None, 0, None, 0)
+        dll.WeatherRequestCloudState.argtypes = [
+            ct.c_void_p, ct.c_uint32, ct.c_float, ct.c_float, ct.c_float,
+            ct.c_float, ct.c_float, ct.c_float, ct.c_uint32]
+        dll.WeatherRequestCloudState.restype = ct.c_long
+        self.dll, self.handle, self.sim = dll, handle, sim
+
+    def grid(self, lat, lon, nm, altitude):
+        self.open()
+        dlat = nm / 60
+        dlon = nm / (60 * max(0.2, math.cos(math.radians(lat))))
+        self.request = 80 + (self.request % 20)
+        hr = self.dll.WeatherRequestCloudState(
+            self.handle, self.request,
+            lat - dlat, lon - dlon, max(0, altitude - 4000),
+            lat + dlat, lon + dlon, altitude + 12000, 0)
+        if hr != 0:
+            raise OSError("Simulator weather radar request failed")
+        pointer, length = ct.c_void_p(), ct.c_uint32()
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            if self.dll.GetNextDispatch(self.handle, ct.byref(pointer), ct.byref(length)) != 0 or not pointer.value:
+                time.sleep(0.01)
+                continue
+            data = ct.string_at(pointer, length.value)
+            if len(data) < 20 or struct.unpack_from("<I", data, 8)[0] != 11:
+                continue
+            size = struct.unpack_from("<I", data, 16)[0]
+            if size >= 4096 and len(data) >= 20 + 4096:
+                return data[20:20 + 4096]
+        raise TimeoutError("Simulator weather radar timed out")
+
+
+_sim_weather = SimWeather()
+
+
+def render_weather(lat, lon, nm, altitude=3000):
     span = nm / 3440.065
     origin = math.radians(lat)
     z = max(0, min(7, round(math.log2(math.pi * math.cos(origin) / span))))
     n = 2 ** z
     path = _radar_path()
     levels = [0] * (SIZE * SIZE)
-    # Sample the weather tile under each map pixel.
     for y in range(SIZE):
         north = (100 - y) / 100 * nm
         lat_p = lat + north / 60
@@ -378,26 +243,42 @@ def render_weather(lat, lon, nm):
     return pack(levels)
 
 
-def upload(host, layer, packed, lat, lon, nm):
-    for offset in range(0, BYTES, 1000):
-        body = urllib.parse.urlencode({
-            "layer": layer,
-            "offset": offset,
-            "lat": f"{lat:.5f}",
-            "lon": f"{lon:.5f}",
-            "range": int(nm),
-            "pixels": packed[offset:offset + 1000].hex(),
-        }).encode()
-        request = urllib.request.Request(
-            f"http://{host}/ndmap", data=body, method="POST",
-            headers={"User-Agent": USER_AGENT, "X-AeroCube": "1",
-                     "Content-Type": "application/x-www-form-urlencoded"})
-        with urllib.request.urlopen(request, timeout=8) as response:
-            response.read()
+def render_radar(lat, lon, nm, altitude=3000):
+    """Prefer the simulator weather radar. Fall back to internet returns."""
+    try:
+        return render_cloud_weather(_sim_weather.grid(lat, lon, nm, altitude), nm)
+    except Exception:
+        _sim_weather.close()
+        return render_weather(lat, lon, nm)
+
+
+def upload(host, packed, lat, lon, nm):
+    for attempt in range(3):
+        try:
+            for offset in range(0, BYTES, 1000):
+                body = urllib.parse.urlencode({
+                    "layer": "wx",
+                    "offset": offset,
+                    "lat": f"{lat:.5f}",
+                    "lon": f"{lon:.5f}",
+                    "range": int(nm),
+                    "pixels": packed[offset:offset + 1000].hex(),
+                }).encode()
+                request = urllib.request.Request(
+                    f"http://{host}/ndmap", data=body, method="POST",
+                    headers={"User-Agent": USER_AGENT, "X-AeroCube": "1",
+                             "Content-Type": "application/x-www-form-urlencoded"})
+                with urllib.request.urlopen(request, timeout=8) as response:
+                    response.read()
+            return
+        except urllib.error.HTTPError as exc:
+            if exc.code != 409 or attempt == 2:
+                raise
+            time.sleep(0.2)
 
 
 class Surface:
-    """Keep the cube map current without slowing the simulator loop."""
+    """Keep the cube weather radar current without slowing the simulator loop."""
 
     def __init__(self, cube, fetch_status=None):
         self.cube = cube
@@ -419,7 +300,6 @@ class Surface:
             return 40
 
     def _loop(self):
-        import urllib.parse
         while True:
             time.sleep(1)
             with self.lock:
@@ -428,18 +308,15 @@ class Surface:
             if not sample or not host:
                 continue
             lat, lon, speed, altitude, on_ground = sample
-            nm = view_range(on_ground, speed, altitude, self._status_range(host))
+            nm = self._status_range(host)
             moved = self.last is None or self.last[2] != nm or abs(lat - self.last[0]) + abs(lon - self.last[1]) > 0.002
-            stale_wx = self.last is None or time.monotonic() - self.last[3] > 180
-            if not moved and not stale_wx:
+            stale = self.last is None or time.monotonic() - self.last[3] > 8
+            if not moved and not stale:
                 continue
             try:
-                if moved:
-                    upload(host, "map", render_map(lat, lon, nm), lat, lon, nm)
-                if moved or stale_wx:
-                    upload(host, "wx", render_weather(lat, lon, nm), lat, lon, nm)
+                upload(host, render_radar(lat, lon, nm, altitude), lat, lon, nm)
                 self.last = (lat, lon, nm, time.monotonic())
-                print(f"Navigation map: {nm} NM around {lat:.3f},{lon:.3f}", flush=True)
+                print(f"Weather radar: {nm} NM around {lat:.3f},{lon:.3f}", flush=True)
             except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
-                print(f"Navigation map: {exc}", flush=True)
+                print(f"Weather radar: {exc}", flush=True)
                 time.sleep(8)

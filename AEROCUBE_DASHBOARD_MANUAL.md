@@ -1,4 +1,4 @@
-# AeroCube dashboard and recovery · v2.5.29
+# AeroCube dashboard and recovery · v2.5.30
 
 These pages run **on the cube**, independently of AircraftLights and the PC.
 They are not part of GeekMagic firmware or the original v2.0.0 recovery path.
@@ -86,9 +86,8 @@ erase the device key or change the lights. The lights have their own IP and
   more fuel is required. Along the bottom, the next waypoint and its distance
   sit on the left, ground speed in the center, and altitude on the right, with
   the same margin above the bottom edge. The beacon and strobe boxes are not drawn. While the bridge is running, the navigation screen also
-  shows weather radar. On the ground and during landing it switches to a
-  close airport map with runways and taxiways. Restart `msfs_bridge.py` after
-  updating so the PC can send that map.
+  shows weather radar in green, yellow, and red. Restart `msfs_bridge.py` after
+  updating so the PC can send that radar.
 - The bridge reads the plan of the flight you started in MSFS (the sim writes
   it to `CustomFlight.FLT`), so there is nothing to download. Route changes
   made later in the aircraft's FMC are not visible to it. If that plan is
