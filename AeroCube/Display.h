@@ -154,9 +154,9 @@ void drawND(const Flight &data, bool on) {
       }
     }
   }
-  text(localClock(), 12, 12, WHITE, 4);
+  text(localClock(), 12, 14, WHITE, 2);
   gfx.drawRect(93,11,54,29,WHITE);
-  center(on ? bearing(hdg) : String("---"),25,WHITE,4);
+  center(on ? bearing(hdg) : String("---"),25,WHITE,2);
   gfx.fillTriangle(116,40,124,40,120,46,WHITE);
   // Fuel on board as a share of total tank capacity; amber below 15%.
   const bool fuel = on && data.fuel >= 0;
@@ -164,36 +164,35 @@ void drawND(const Flight &data, bool on) {
   label(percent,228,13,fuel && data.fuel < 15 ? AMBER : WHITE,TR_DATUM);
   text("FUEL",224-Instrument::width(percent),12,CYAN,2,TR_DATUM);
   label(String(viewRange)+" NM",228,33,GREEN,TR_DATUM);
-  // Power and fuel range sit where the next waypoint used to be.
+  // Waypoint, ground speed and altitude share the bottom rows.
   const bool warn = on && data.fuelShort;
   const bool flash = warn && (frameMs / 400) % 2;
-  if (warn) gfx.drawRect(8, 108, 82, 42, flash ? AMBER : GRID);
+  if (warn) gfx.drawRect(8, 144, 82, 38, flash ? AMBER : GRID);
   const uint16_t ink = warn ? (flash ? AMBER : WHITE) : GREEN;
   char power[12] = "---";
   if (on && data.power >= 0)
     snprintf(power, sizeof(power), data.n1 ? "N1 %d%%" : "PWR %d%%", data.power);
-  text(power, 12, 112, ink);
+  label(power, 12, 148, ink);
   char reach[16] = "---/---";
   if (on && data.rangeNm >= 0 && data.leftNm >= 0)
     snprintf(reach, sizeof(reach), "%d/%d", data.rangeNm, data.leftNm);
-  text(reach, 12, 130, warn ? ink : WHITE);
+  text(reach, 12, 162, warn ? ink : WHITE, 2);
   label(viewRange==1 ? String("0.5") : viewRange==5 ? String("2.5") : String(viewRange/2),202,134,GREEN,MC_DATUM);
-  // Ground speed above altitude, both on the right. Altitude sits where the
-  // beacon and strobe boxes used to be.
-  label("GS KT",228,148,CYAN,TR_DATUM);
-  text(on ? String(data.speed) : String("---"),227,162,WHITE,4,TR_DATUM);
   label("ALT FT",228,192,CYAN,TR_DATUM);
-  text(on ? String(data.altitude) : String("-----"),227,206,WHITE,4,TR_DATUM);
+  text(on ? String(data.altitude) : String("-----"),227,206,WHITE,2,TR_DATUM);
   if (!on) label("WAITING FOR MSFS",120,88,AMBER,MC_DATUM);
-  gfx.fillTriangle(120,164,117,193,123,193,WHITE);
-  gfx.fillTriangle(120,175,103,185,137,185,WHITE);
-  gfx.fillTriangle(120,188,113,194,127,194,WHITE);
-  // Next waypoint and distance, stacked like GS and ALT.
+  // Lift the aircraft so ground speed can sit between the waypoint and altitude.
+  gfx.fillTriangle(120,156,117,185,123,185,WHITE);
+  gfx.fillTriangle(120,167,103,177,137,177,WHITE);
+  gfx.fillTriangle(120,180,113,186,127,186,WHITE);
+  label("GS KT",120,192,CYAN,MC_DATUM);
+  const String gs = on ? String(data.speed) : String("---");
+  text(gs, 120 - frame.textWidth(gs, 2) / 2, 206, WHITE, 2);
   if (route) {
     String waypoint=data.waypoint;
-    if (waypoint.length()>6) text(waypoint,12,196,PINK);
-    else text(waypoint,12,192,PINK,4);
-    text(String(data.distance,data.distance<100?1:0),12,214,WHITE,4);
+    if (waypoint.length()>7) text(waypoint,12,192,PINK,2);
+    else label(waypoint,12,192,PINK);
+    text(String(data.distance,data.distance<100?1:0),12,206,WHITE,2);
   }
 }
 
